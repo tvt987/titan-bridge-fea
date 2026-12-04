@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { BridgeAnalysisRequest, BridgeAnalysisResponse } from '../engine/structuralFea';
+import { formatFpsTelemetry } from '../engine/wave9Runtime';
 import type { TranslationBundle } from '../i18n/translations';
 
 export type CameraPreset = 'SPAN' | 'TOWER' | 'DECK-TWIST';
@@ -9,6 +10,11 @@ export type CameraPreset = 'SPAN' | 'TOWER' | 'DECK-TWIST';
 interface Bridge3DViewportProps {
   request: BridgeAnalysisRequest;
   analysis: BridgeAnalysisResponse;
+  cameraPreset: CameraPreset;
+  motionPaused: boolean;
+  cameraResetToken: number;
+  onCameraPresetChange: (preset: CameraPreset) => void;
+  onToggleMotionPaused: () => void;
   t: TranslationBundle;
 }
 
@@ -41,13 +47,22 @@ function stressToHex(vonMisesMpa: number): string {
   return '#0369A1';
 }
 
-export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewportProps) {
+export default function Bridge3DViewport({
+  request,
+  analysis,
+  cameraPreset,
+  motionPaused,
+  cameraResetToken,
+  onCameraPresetChange,
+  onToggleMotionPaused,
+  t,
+}: Bridge3DViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('SPAN');
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
-  const liveStateRef = useRef({ request, analysis, cameraPreset });
-  liveStateRef.current = { request, analysis, cameraPreset };
+  const liveStateRef = useRef({ request, analysis, cameraPreset, motionPaused });
+  liveStateRef.current = { request, analysis, cameraPreset, motionPaused };
 
   const cameraTargetRef = useRef({
     pos: new THREE.Vector3(...CAMERA_PRESETS.SPAN.pos),
@@ -60,7 +75,7 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
     cameraTargetRef.current.pos.set(...preset.pos);
     cameraTargetRef.current.lookAt.set(...preset.target);
     cameraTargetRef.current.lerping = true;
-  }, [cameraPreset]);
+  }, [cameraPreset, cameraResetToken]);
 
   useEffect(() => {
     const mount = containerRef.current;
@@ -100,9 +115,10 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
     controls.minDistance = 8;
     controls.maxDistance = 88;
     controls.target.set(...CAMERA_PRESETS.SPAN.target);
-    controls.addEventListener('start', () => {
+    const onControlStart = () => {
       cameraTargetRef.current.lerping = false;
-    });
+    };
+    controls.addEventListener('start', onControlStart);
 
     // Studio Daylight Lighting
     const hemi = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.05);
@@ -427,6 +443,7 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
       for (const entry of entries) {
         const w = Math.max(300, Math.floor(entry.contentRect.width));
         const h = Math.max(300, Math.floor(entry.contentRect.height));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
@@ -434,13 +451,50 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
     });
     ro.observe(mount);
 
-    const startTime = performance.now();
+    const reducedMotionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener('change', onReducedMotionChange);
+
+    let isPageHidden = typeof document !== 'undefined' ? document.hidden : false;
+    let isInViewport = true;
+    let lastFrameTime = performance.now();
+    let simElapsed = 0;
+    let fpsWindowStart = lastFrameTime;
+    let fpsFrames = 0;
+    let fpsFrameMsSum = 0;
     let rafId = 0;
 
+    const shouldRunLoop = () => !isPageHidden && isInViewport;
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const animate = (now: number) => {
+      if (!shouldRunLoop()) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(animate);
-      const elapsed = (now - startTime) * 0.001;
-      const { request: curReq, analysis: curRes } = liveStateRef.current;
+      const rawMs = Math.max(0, now - lastFrameTime);
+      const dt = Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.05);
+      lastFrameTime = now;
+
+      const { request: curReq, analysis: curRes, motionPaused: isPaused } = liveStateRef.current;
+
+      if (!isPaused && !prefersReducedMotion) {
+        simElapsed += dt;
+      }
+      const elapsed = simElapsed;
 
       // Update cable sag if user adjusted sag/span ratio
       const sagRatioScale = (curReq.cableSagM / curReq.mainSpanM) / 0.1;
@@ -449,10 +503,11 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
         lastSagScale = sagRatioScale;
       }
 
-      // Smooth damped camera preset interpolation
+      // Smooth frame-rate-independent damped camera preset interpolation
       if (cameraTargetRef.current.lerping) {
-        camera.position.lerp(cameraTargetRef.current.pos, 0.08);
-        controls.target.lerp(cameraTargetRef.current.lookAt, 0.08);
+        const camAlpha = prefersReducedMotion ? 1 : 1 - Math.exp(-5.2 * dt);
+        camera.position.lerp(cameraTargetRef.current.pos, camAlpha);
+        controls.target.lerp(cameraTargetRef.current.lookAt, camAlpha);
         if (camera.position.distanceTo(cameraTargetRef.current.pos) < 0.08) {
           cameraTargetRef.current.lerping = false;
         }
@@ -463,8 +518,8 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
       const visualTwistBoost = 1.65; // Architectural magnification for clear visual inspection
       const omegaT = 2.4 + curRes.torsionalFlutterFreqHz * 4.5;
       const omegaV = 1.4 + curRes.verticalBendingFreqHz * 4.0;
-      const twistPhase = Math.sin(elapsed * omegaT);
-      const heavePhase = Math.sin(elapsed * omegaV);
+      const twistPhase = prefersReducedMotion ? 0.35 : Math.sin(elapsed * omegaT);
+      const heavePhase = prefersReducedMotion ? 0 : Math.sin(elapsed * omegaV);
 
       const segs = curRes.segments;
       for (let i = 0; i < numVisualSegs; i++) {
@@ -501,7 +556,9 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
       // TMD Counter-Phase Oscillating Pendulum Blocks
       tmdGroup.visible = curReq.tmdEnabled;
       if (curReq.tmdEnabled) {
-        const counterSwing = -Math.sin(elapsed * omegaT + 0.15) * (0.42 + (curReq.windSpeedMs / 75) * 0.55);
+        const counterSwing = prefersReducedMotion
+          ? 0
+          : -Math.sin(elapsed * omegaT + 0.15) * (0.42 + (curReq.windSpeedMs / 75) * 0.55);
         for (const blk of tmdBlocks) {
           const modeFactor = Math.sin(Math.PI * blk.u);
           blk.mesh.position.z = counterSwing * modeFactor * 1.35;
@@ -538,23 +595,113 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
       const speed = 2.5 + curReq.windSpeedMs * 0.36;
       for (const wa of windArrows) {
         const zTravel = (((wa.phase + elapsed * speed * 0.06) % 1) - 0.5) * 26;
-        wa.mesh.position.set(wa.baseX, wa.baseY + Math.sin(elapsed * 3 + wa.baseX) * 0.18 * windNorm, zTravel);
+        wa.mesh.position.set(
+          wa.baseX,
+          wa.baseY + (prefersReducedMotion ? 0 : Math.sin(elapsed * 3 + wa.baseX) * 0.18 * windNorm),
+          zTravel,
+        );
         wa.mesh.scale.set(1, 1, 0.55 + windNorm * 0.9);
       }
 
       controls.update();
       renderer.render(scene, camera);
+
+      // Throttled 500ms Live FPS / Frame-Time telemetry pill (zero 60Hz React re-renders)
+      fpsFrames += 1;
+      fpsFrameMsSum += rawMs;
+      const elapsedWindow = now - fpsWindowStart;
+      if (elapsedWindow >= 500 && fpsPillRef.current) {
+        const fps = (fpsFrames * 1000) / Math.max(elapsedWindow, 1);
+        const avgMs = fpsFrameMsSum / Math.max(fpsFrames, 1);
+        const mode = prefersReducedMotion ? 'reduced' : isPaused ? 'paused' : 'live';
+        fpsPillRef.current.textContent = formatFpsTelemetry(fps, avgMs, mode);
+        fpsWindowStart = now;
+        fpsFrames = 0;
+        fpsFrameMsSum = 0;
+      }
     };
+
+    const startLoop = () => {
+      if (rafId !== 0 || !shouldRunLoop()) return;
+      lastFrameTime = performance.now();
+      fpsWindowStart = lastFrameTime;
+      fpsFrames = 0;
+      fpsFrameMsSum = 0;
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    const handleVisibilityChange = () => {
+      isPageHidden = document.hidden;
+      if (isPageHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isInViewport = entries.some(
+                (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05,
+              );
+              if (isInViewport) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 },
+          )
+        : null;
+    intersectionObserver?.observe(mount);
 
     // Keep cableMidY referenced cleanly to satisfy strict noUnusedLocals
     void cableMidY;
 
-    rafId = window.requestAnimationFrame(animate);
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener('change', onReducedMotionChange);
+      controls.removeEventListener('start', onControlStart);
       ro.disconnect();
+
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTexs = new Set<THREE.Texture>();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.Points ||
+          obj instanceof THREE.Sprite
+        ) {
+          if ('geometry' in obj && obj.geometry && !disposedGeos.has(obj.geometry)) {
+            disposedGeos.add(obj.geometry);
+            obj.geometry.dispose();
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (!mat || disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
+            for (const val of Object.values(mat)) {
+              if (val instanceof THREE.Texture && !disposedTexs.has(val)) {
+                disposedTexs.add(val);
+                val.dispose();
+              }
+            }
+            mat.dispose();
+          }
+        }
+      });
+
       controls.dispose();
+      renderer.renderLists?.dispose();
       renderer.dispose();
       mount.replaceChildren();
     };
@@ -573,7 +720,7 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
               key={preset}
               type="button"
               className={`cam-btn ${cameraPreset === preset ? 'active' : ''}`}
-              onClick={() => setCameraPreset(preset)}
+              onClick={() => onCameraPresetChange(preset)}
             >
               {preset === 'SPAN'
                 ? t.viewport.camSpan
@@ -582,6 +729,19 @@ export default function Bridge3DViewport({ request, analysis, t }: Bridge3DViewp
                   : t.viewport.camDeckTwist}
             </button>
           ))}
+          <button
+            type="button"
+            className={`cam-btn ${motionPaused ? 'active' : ''}`}
+            onClick={onToggleMotionPaused}
+            title="Space"
+          >
+            {motionPaused ? t.viewport.motionResume : t.viewport.motionPause}
+          </button>
+          {!webglFailed && (
+            <span ref={fpsPillRef} className="fps-telemetry-pill mono" aria-label="Live Frame Rate">
+              60 FPS | 16.7ms
+            </span>
+          )}
         </div>
       </div>
 

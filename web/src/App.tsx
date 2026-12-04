@@ -1,10 +1,12 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   analyzeBridge,
   DEFAULT_BRIDGE_REQUEST,
   SCENARIO_PRESETS,
   type BridgeAnalysisRequest,
 } from './engine/structuralFea';
+import { resolveStudioShortcut } from './engine/wave9Runtime';
+import type { CameraPreset } from './components/Bridge3DViewport';
 import { TRANSLATIONS, type Locale } from './i18n/translations';
 
 const Bridge3DViewport = lazy(() => import('./components/Bridge3DViewport'));
@@ -18,9 +20,38 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<TabKey>('twin3d');
   const [request, setRequest] = useState<BridgeAnalysisRequest>(DEFAULT_BRIDGE_REQUEST);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('SPAN');
+  const [motionPaused, setMotionPaused] = useState<boolean>(false);
+  const [cameraResetToken, setCameraResetToken] = useState<number>(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
   const analysis = useMemo(() => analyzeBridge(request), [request]);
+
+  useEffect(() => {
+    const tabOrder: readonly TabKey[] = ['twin3d', 'stressFea', 'flutterTmd', 'eurocodeExport'];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = resolveStudioShortcut(e);
+      if (!action) return;
+      if (action.type === 'tab') {
+        setActiveTab(tabOrder[action.index]);
+      } else if (action.type === 'togglePause') {
+        e.preventDefault();
+        setMotionPaused((prev) => !prev);
+      } else if (action.type === 'resetCamera') {
+        setCameraPreset('SPAN');
+        setCameraResetToken((prev) => prev + 1);
+      } else if (action.type === 'toggleLang') {
+        setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+      } else if (action.type === 'toggleHelp') {
+        setShortcutsOpen((prev) => !prev);
+      } else if (action.type === 'closeHelp') {
+        setShortcutsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const updateField = <K extends keyof BridgeAnalysisRequest>(key: K, value: BridgeAnalysisRequest[K]) => {
     setRequest((prev) => ({ ...prev, [key]: value }));
@@ -79,6 +110,16 @@ export default function App() {
           <span className={`status-pill status-${analysis.status.toLowerCase()}`}>
             {t.statusLabels[analysis.status]}
           </span>
+          <button
+            type="button"
+            className={`shortcut-trigger ${shortcutsOpen ? 'active' : ''}`}
+            onClick={() => setShortcutsOpen((prev) => !prev)}
+            aria-expanded={shortcutsOpen}
+            aria-label={t.shortcuts.title}
+            title="?"
+          >
+            {t.shortcuts.triggerLabel}
+          </button>
           <div className="lang-switch" role="group" aria-label="Language">
             <button
               type="button"
@@ -158,7 +199,16 @@ export default function App() {
         {activeTab === 'twin3d' && (
           <div className="hero-split-grid">
             <Suspense fallback={<div className="bp-card suspense-box">{t.viewport.loading3d}</div>}>
-              <Bridge3DViewport request={request} analysis={analysis} t={t} />
+              <Bridge3DViewport
+                request={request}
+                analysis={analysis}
+                cameraPreset={cameraPreset}
+                motionPaused={motionPaused}
+                cameraResetToken={cameraResetToken}
+                onCameraPresetChange={setCameraPreset}
+                onToggleMotionPaused={() => setMotionPaused((prev) => !prev)}
+                t={t}
+              />
             </Suspense>
 
             <aside className="bp-card control-rail">
@@ -346,6 +396,43 @@ export default function App() {
       </main>
 
       <footer className="bp-footer mono">{t.footer}</footer>
+
+      {shortcutsOpen && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <span className="shortcut-popover-title">{t.shortcuts.title}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShortcutsOpen(false)}
+            >
+              {t.shortcuts.closeLabel}
+            </button>
+          </div>
+          <div className="shortcut-list">
+            <div className="shortcut-row">
+              <span>{t.shortcuts.tabsDesc}</span>
+              <kbd className="kbd-chip">1-4</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.spaceDesc}</span>
+              <kbd className="kbd-chip">Space</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.resetDesc}</span>
+              <kbd className="kbd-chip">R</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.langDesc}</span>
+              <kbd className="kbd-chip">L</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.helpDesc}</span>
+              <kbd className="kbd-chip">?</kbd>
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

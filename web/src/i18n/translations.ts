@@ -67,6 +67,8 @@ export interface TranslationBundle {
     tmdCounterPhase: string;
     loading3d: string;
     fallbackBanner: string;
+    motionPause: string;
+    motionResume: string;
   };
   stressTab: {
     envelopeTitle: string;
@@ -143,6 +145,16 @@ export interface TranslationBundle {
     apiHintBody: string;
   };
   footer: string;
+  shortcuts: {
+    triggerLabel: string;
+    title: string;
+    closeLabel: string;
+    tabsDesc: string;
+    spaceDesc: string;
+    resetDesc: string;
+    langDesc: string;
+    helpDesc: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -213,6 +225,8 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       tmdCounterPhase: 'TMD COUNTER-PHASE ACTIVE',
       loading3d: 'Initializing WebGL Structural Twin...',
       fallbackBanner: '2D Blueprint Engineering Fallback (WebGL context unavailable)',
+      motionPause: 'PAUSE',
+      motionResume: 'PLAY',
     },
     stressTab: {
       envelopeTitle: 'Bending Moment & Von Mises Stress Envelope (0..Span)',
@@ -289,6 +303,16 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       apiHintBody: 'Browser FEA math runs 1:1 with services/structural-fea-dotnet (POST /api/v1/analyze-bridge, /flutter-sweep, /export-eurocode, GET /dampers, /health).',
     },
     footer: 'TITAN BRIDGE FEA v3.0 // STRUCTURAL BLUEPRINT DAYLIGHT // DETERMINISTIC .NET 10 + THREE.JS DIGITAL TWIN',
+    shortcuts: {
+      triggerLabel: 'KEYS ?',
+      title: 'BLUEPRINT STUDIO KEYBOARD SHORTCUTS',
+      closeLabel: 'ESC',
+      tabsDesc: 'Switch FEA engineering workspaces (1-4)',
+      spaceDesc: 'Play / Pause 3D bridge flutter motion',
+      resetDesc: 'Smooth reset 3D span camera',
+      langDesc: 'Toggle EN / VI language',
+      helpDesc: 'Toggle shortcut legend',
+    },
   },
   vi: {
     appCode: 'BV-TB-3000 // PHIÊN BẢN 3.0',
@@ -357,6 +381,8 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       tmdCounterPhase: 'TMD ĐỐI PHA ĐANG HOẠT ĐỘNG',
       loading3d: 'Đang khởi tạo khung cảnh 3D WebGL...',
       fallbackBanner: 'Chế độ bản vẽ kỹ thuật 2D dự phòng (Không có WebGL)',
+      motionPause: 'TẠM DỪNG',
+      motionResume: 'CHẠY',
     },
     stressTab: {
       envelopeTitle: 'Biểu Đồ Bao Mô-men Uốn & Ứng Suất Von Mises (0..Nhịp)',
@@ -433,5 +459,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       apiHintBody: 'Bộ giải trình duyệt đồng bộ 1:1 với services/structural-fea-dotnet (POST /api/v1/analyze-bridge, /flutter-sweep, /export-eurocode, GET /dampers, /health).',
     },
     footer: 'TITAN BRIDGE FEA v3.0 // BẢN VẼ KẾT CẤU DAYLIGHT // BẢN SAO SỐ TẤT ĐỊNH .NET 10 + THREE.JS',
+    shortcuts: {
+      triggerLabel: 'PHÍM ?',
+      title: 'PHÍM TẮT ĐIỀU KHIỂN STUDIO',
+      closeLabel: 'ESC',
+      tabsDesc: 'Chuyển đổi 4 thẻ phân tích FEA',
+      spaceDesc: 'Chạy / Tạm dừng mô phỏng xoắn 3D',
+      resetDesc: 'Đặt lại góc nhìn 3D mượt',
+      langDesc: 'Đổi ngôn ngữ EN / VI',
+      helpDesc: 'Bật / Tắt bảng phím tắt',
+    },
   },
 };

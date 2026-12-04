@@ -16,6 +16,7 @@
   --bp-muted: #475569;
   --bp-font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --bp-font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -31,6 +32,7 @@ body {
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   background-color: var(--bp-paper);
   background-image:
     linear-gradient(to right, rgba(30, 58, 138, 0.045) 1px, transparent 1px),
@@ -1142,5 +1144,174 @@ body {
 
   .viewport-hud-bottom {
     display: none;
+  }
+}
+
+/* Wave 9 Smoothness, GPU Compositing, Telemetry Pill & Studio Shortcut Legend */
+.table-scroll,
+.report-preview {
+  overscroll-behavior: contain;
+}
+
+.chart-card,
+.table-card,
+.export-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+
+.bp-tab,
+.cam-btn,
+.preset-btn,
+.tmd-toggle-btn,
+.tmd-inline-btn,
+.lang-switch button,
+.btn-primary,
+.btn-secondary {
+  transition:
+    border-color 0.22s var(--ease-studio),
+    background-color 0.22s var(--ease-studio),
+    color 0.22s var(--ease-studio),
+    box-shadow 0.22s var(--ease-studio),
+    transform 0.22s var(--ease-studio),
+    filter 0.22s var(--ease-studio);
+}
+
+.fps-telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--bp-steel);
+  background: var(--bp-steel-soft);
+  border: 1px solid #7dd3fc;
+  white-space: nowrap;
+}
+
+.shortcut-trigger {
+  border: 1px solid var(--bp-line);
+  background: var(--bp-paper);
+  color: var(--bp-navy);
+  font-family: var(--bp-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+  transition:
+    border-color 0.22s var(--ease-studio),
+    color 0.22s var(--ease-studio),
+    background-color 0.22s var(--ease-studio);
+}
+
+.shortcut-trigger:hover,
+.shortcut-trigger.active {
+  border-color: var(--bp-steel);
+  color: #ffffff;
+  background: var(--bp-navy);
+}
+
+.shortcut-popover {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: 296px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--bp-steel);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18);
+  overscroll-behavior: contain;
+  animation: blueprintFadeUp 0.24s var(--ease-studio) both;
+}
+
+@keyframes blueprintFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.shortcut-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--bp-line-soft);
+}
+
+.shortcut-popover-title {
+  font-family: var(--bp-font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--bp-navy);
+}
+
+.shortcut-close-btn {
+  border: 1px solid var(--bp-line);
+  background: var(--bp-paper);
+  color: var(--bp-navy);
+  font-family: var(--bp-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.shortcut-close-btn:hover {
+  border-color: var(--bp-steel);
+  background: var(--bp-steel-soft);
+}
+
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--bp-muted);
+}
+
+.kbd-chip {
+  font-family: var(--bp-font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--bp-navy);
+  background: var(--bp-paper);
+  border: 1px solid var(--bp-line);
+  border-radius: 3px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
