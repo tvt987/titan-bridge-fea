@@ -23,6 +23,10 @@ public static class StructuralFeaEngine
     public const double NominalTmdMassRatio = 0.025;
     public const double NominalTmdAttenuation = 0.68;
     public const double CableBreakingLoadPerCableKn = 560_000.0; // ~0.301 m^2 high-tensile 1860 MPa wire bundle
+    public const int StayCableCount = 24;
+    public const double StayCableUltimateMpa = 1860.0;
+    public const double StayCableAreaM2 = 0.0480; // 320-strand 15.7mm mega-span parallel wire stay
+    public const double CableLossDaf = 1.65; // PTI DC45.1 dynamic amplification factor on stay rupture
 
     private static readonly JsonSerializerOptions IndentedJsonOptions = new()
     {
@@ -55,6 +59,24 @@ public static class StructuralFeaEngine
             errors.Add("steelYieldMpa must be between 275 and 460 MPa.");
         if (req.SegmentCount < 14 || req.SegmentCount > 56)
             errors.Add("segmentCount must be between 14 and 56.");
+        if (double.IsNaN(req.PointLoadMassTons) || double.IsInfinity(req.PointLoadMassTons) || req.PointLoadMassTons < 0.0 || req.PointLoadMassTons > 250.0)
+            errors.Add("pointLoadMassTons must be between 0 and 250 metric tons.");
+        if (double.IsNaN(req.PointLoadPositionRatio) || double.IsInfinity(req.PointLoadPositionRatio) || req.PointLoadPositionRatio < 0.05 || req.PointLoadPositionRatio > 0.95)
+            errors.Add("pointLoadPositionRatio must be between 0.05 and 0.95.");
+        if (double.IsNaN(req.SeismicPgaG) || double.IsInfinity(req.SeismicPgaG) || req.SeismicPgaG < 0.0 || req.SeismicPgaG > 0.60)
+            errors.Add("seismicPgaG must be between 0.0 and 0.60 g.");
+        if (double.IsNaN(req.CablePretensionFactor) || double.IsInfinity(req.CablePretensionFactor) || req.CablePretensionFactor < 0.75 || req.CablePretensionFactor > 1.35)
+            errors.Add("cablePretensionFactor must be between 0.75 and 1.35.");
+        if (req.SnappedCableIndices is not null)
+        {
+            if (req.SnappedCableIndices.Count > 6)
+                errors.Add("snappedCableIndices cannot exceed 6 simultaneous snapped cables.");
+            foreach (int idx in req.SnappedCableIndices)
+            {
+                if (idx < 1 || idx > StayCableCount)
+                    errors.Add($"snapped cable index {idx} must be within 1..{StayCableCount}.");
+            }
+        }
         return errors;
     }
 
@@ -73,7 +95,21 @@ public static class StructuralFeaEngine
         return Math.Min(0.82, NominalTmdAttenuation * Math.Sqrt(tmdMassRatio / NominalTmdMassRatio));
     }
 
+    public static double GetStayCableSpanRatio(int cableIndex1Based)
+    {
+        if (cableIndex1Based <= 12)
+        {
+            return 0.04 + (cableIndex1Based - 1) * (0.44 / 11.0);
+        }
+        return 0.52 + (cableIndex1Based - 13) * (0.44 / 11.0);
+    }
+
     public static BridgeAnalysisResponse Analyze(BridgeAnalysisRequest req)
+    {
+        return AnalyzeInternal(req, includeRetrofitComparison: true);
+    }
+
+    private static BridgeAnalysisResponse AnalyzeInternal(BridgeAnalysisRequest req, bool includeRetrofitComparison)
     {
         var validationErrors = ValidateBridgeRequest(req);
         if (validationErrors.Count > 0)
@@ -86,8 +122,32 @@ public static class StructuralFeaEngine
         double wd = req.DeadLoadKnPerM;
         double U = req.WindSpeedMs;
         double mu = req.TmdMassRatio;
-        double sy = req.SteelYieldMpa;
+        double syBase = req.SteelYieldMpa;
         int nSeg = req.SegmentCount;
+        double pMassTons = req.PointLoadMassTons;
+        double pPosRatio = req.PointLoadPositionRatio;
+        double seismicG = req.SeismicPgaG;
+        bool cfrp = req.CfrpRetrofit;
+        double pretension = req.CablePretensionFactor;
+
+        var snappedSet = new HashSet<int>();
+        if (req.SnappedCableIndices is not null)
+        {
+            foreach (int c in req.SnappedCableIndices)
+                snappedSet.Add(c);
+        }
+        int snappedCount = snappedSet.Count;
+
+        // CFRP bottom-flange & web carbon-fiber laminate multipliers (exact 1.0 when disabled)
+        double cfrpFlexMult = cfrp ? 1.18 : 1.0;
+        double cfrpTorsMult = cfrp ? 1.14 : 1.0;
+        double sy = cfrp ? syBase * 1.12 : syBase;
+
+        // Pre-tension camber moment factor (exact 1.0 when cablePretensionFactor == 1.0)
+        double pDev = (pretension - 1.12) / 0.12;
+        double camberMomentFactor = Math.Abs(pretension - 1.0) < 1e-9
+            ? 1.0
+            : Math.Min(1.42, Math.Max(0.84, 0.84 + 0.16 * pDev * pDev));
 
         // 1. Distributed vertical & lateral wind loads
         double totalLiveKn = req.TruckConvoyCount * req.TruckMassTons * GravityMs2;
@@ -103,29 +163,35 @@ public static class StructuralFeaEngine
         double maxCablePerCable = hPerCable * Math.Sqrt(1.0 + saddleTan * saddleTan);
         double towerAxialKn = wTotal * L;
 
-        // 3. Thin-walled orthotropic steel box-girder properties
+        // 3. Thin-walled orthotropic steel box-girder properties (with optional CFRP enhancement)
         double massTonsPerM = wTotal / GravityMs2;
         double polarInertiaTonsM = massTonsPerM * (B * B + D * D) / 12.0;
 
         double flangeWidth = 0.85 * B;
-        double iy = 2.0 * (flangeWidth * FlangeThicknessM) * Math.Pow(D * 0.5, 2.0)
-                  + 2.0 * (WebThicknessM * Math.Pow(D, 3.0) / 12.0);
+        double iy = (2.0 * (flangeWidth * FlangeThicknessM) * Math.Pow(D * 0.5, 2.0)
+                  + 2.0 * (WebThicknessM * Math.Pow(D, 3.0) / 12.0)) * cfrpFlexMult;
         double wy = iy / (D * 0.5);
-        double wz = 2.0 * (D * WebThicknessM) * (0.425 * B)
-                  + (2.0 * FlangeThicknessM * flangeWidth * flangeWidth) / 6.0;
+        double wz = (2.0 * (D * WebThicknessM) * (0.425 * B)
+                  + (2.0 * FlangeThicknessM * flangeWidth * flangeWidth) / 6.0) * cfrpFlexMult;
 
         double aCell = 0.75 * B * D;
-        double jt = (4.0 * aCell * aCell * BoxWallThicknessM) / (2.0 * (0.75 * B + D));
-        double wt = 2.0 * aCell * BoxWallThicknessM;
+        double jt = ((4.0 * aCell * aCell * BoxWallThicknessM) / (2.0 * (0.75 * B + D))) * cfrpTorsMult;
+        double wt = (2.0 * aCell * BoxWallThicknessM) * cfrpTorsMult;
+
+        // Cable-loss torsional stiffness degradation (exact 1.0 when snappedCount == 0)
+        double cableLossStiffMult = Math.Max(0.72, 1.0 - 0.032 * snappedCount);
 
         // 4. Modal natural frequencies (Irvine cable + Euler-Bernoulli vertical, Bredt-Batho torsional)
         double f1 = (IrvineExtensibilityFactor / (2.0 * L)) * Math.Sqrt(
             (hTotal / massTonsPerM)
             + Math.Pow(Math.PI / L, 2.0) * (SteelElasticModulusKpa * iy / massTonsPerM)
-        );
+        ) * Math.Sqrt(cableLossStiffMult);
         double ft = (1.0 / (2.0 * L)) * Math.Sqrt(
             (hTotal * Math.Pow(B * 0.5, 2.0) + SteelShearModulusKpa * jt) / polarInertiaTonsM
-        );
+        ) * Math.Sqrt(cableLossStiffMult);
+        double f3 = f1 * 1.84;
+        double f4 = ft * 1.92;
+        var modalFrequencies = new[] { Round4(f1), Round4(ft), Round4(f3), Round4(f4) };
 
         // 5. Strouhal vortex shedding & Selberg critical flutter velocity
         double fs = (StrouhalNumber * U) / D;
@@ -161,7 +227,100 @@ public static class StructuralFeaEngine
             : uncontrolledTwistDeg;
         double appliedAttenuationPct = req.TmdEnabled ? attenuationFrac * 100.0 : 0.0;
 
-        // 7. Normalized convoy envelope ensuring exact sum(F_hanger) = w_total * L
+        // 7. Eurocode 8 (EN 1998-1) Seismic Spectrum Demand (exact 0.0 when seismicG == 0)
+        double seismicBaseShearKn = 0.0;
+        double seismicBearingDemandMm = 0.0;
+        if (seismicG > 0.0)
+        {
+            double effSeismicDamping = req.TmdEnabled ? 0.045 : 0.015;
+            double eta = Math.Sqrt(10.0 / (5.0 + 100.0 * effSeismicDamping));
+            double t1Sec = 1.0 / Math.Max(f1, 0.05);
+            double saSpectrumG = Math.Max(
+                0.28 * seismicG * eta,
+                seismicG * 1.15 * 2.5 * eta * ((0.50 * 2.0) / Math.Max(t1Sec * t1Sec, 1.0))
+            );
+            seismicBaseShearKn = (wTotal * L) * saSpectrumG * 0.42;
+            seismicBearingDemandMm = seismicG * 420.0 * (req.TmdEnabled ? 0.72 : 1.0);
+        }
+
+        // 8. 24-Cable Harp Stay Array (C1..C24) with PTI DC45.1 DAF load redistribution
+        double pForceKn = pMassTons * GravityMs2;
+        double pylonHeadH = f * 1.05;
+        var baseCableTensions = new double[StayCableCount];
+        var cableU = new double[StayCableCount];
+        var cableLen = new double[StayCableCount];
+        var cableAngleDeg = new double[StayCableCount];
+
+        for (int k = 1; k <= StayCableCount; k++)
+        {
+            double uk = GetStayCableSpanRatio(k);
+            cableU[k - 1] = uk;
+            double distFromPylonRatio = k <= 12 ? uk : (1.0 - uk);
+            double horizM = distFromPylonRatio * L;
+            double anchorH = pylonHeadH * (0.46 + 0.54 * (distFromPylonRatio / 0.48));
+            double lenM = Math.Sqrt(horizM * horizM + anchorH * anchorH);
+            double angleRad = Math.Atan2(anchorH, horizM);
+            cableLen[k - 1] = lenM;
+            cableAngleDeg[k - 1] = angleRad * (180.0 / Math.PI);
+
+            double tribVKn = (wTotal * L / StayCableCount) * (0.78 + 0.44 * Math.Sin(Math.PI * uk));
+            double pointShareKn = pForceKn > 0.0
+                ? pForceKn * 0.45 * Math.Exp(-Math.Pow((uk - pPosRatio) / 0.075, 2.0))
+                : 0.0;
+            double seismicShareKn = seismicBaseShearKn > 0.0
+                ? 0.022 * seismicBaseShearKn * Math.Sin(Math.PI * uk)
+                : 0.0;
+            double windCableKn = 0.25 * wWind * (L / StayCableCount) * (1.0 + 0.5 * Math.Sin(Math.PI * uk));
+            baseCableTensions[k - 1] = ((0.5 * (tribVKn + pointShareKn) + seismicShareKn + windCableKn) / Math.Sin(angleRad)) * pretension;
+        }
+
+        var finalCableTensions = (double[])baseCableTensions.Clone();
+        foreach (int snapIdx in snappedSet)
+        {
+            double lostT = baseCableTensions[snapIdx - 1];
+            finalCableTensions[snapIdx - 1] = 0.0;
+            for (int delta = -2; delta <= 2; delta++)
+            {
+                if (delta == 0) continue;
+                int neighbor = snapIdx + delta;
+                if (neighbor >= 1 && neighbor <= StayCableCount && !snappedSet.Contains(neighbor))
+                {
+                    double share = Math.Abs(delta) == 1 ? 0.38 : 0.14;
+                    finalCableTensions[neighbor - 1] += lostT * share * CableLossDaf;
+                }
+            }
+        }
+
+        var stayCables = new List<StayCableResult>(StayCableCount);
+        double peakCableUtilPct = 0.0;
+        for (int k = 1; k <= StayCableCount; k++)
+        {
+            bool isSnapped = snappedSet.Contains(k);
+            double tKn = isSnapped ? 0.0 : finalCableTensions[k - 1];
+            double stressMpa = tKn / (StayCableAreaM2 * 1000.0);
+            double utilPct = (stressMpa / StayCableUltimateMpa) * 100.0;
+            if (!isSnapped && utilPct > peakCableUtilPct) peakCableUtilPct = utilPct;
+
+            string cState = isSnapped
+                ? "SNAPPED"
+                : (utilPct >= 58.0 ? "CRITICAL" : (utilPct >= 45.0 ? "WARNING" : "SAFE"));
+
+            stayCables.Add(new StayCableResult(
+                Index: k,
+                Code: $"C{k}",
+                Pylon: k <= 12 ? "NORTH" : "SOUTH",
+                SpanPositionRatio: Round4(cableU[k - 1]),
+                LengthM: Round4(cableLen[k - 1]),
+                InclinationDeg: Round4(cableAngleDeg[k - 1]),
+                TensionKn: Round4(tKn),
+                AxialStressMpa: Round4(stressMpa),
+                UtilizationPct: Round4(utilPct),
+                Snapped: isSnapped,
+                State: cState
+            ));
+        }
+
+        // 9. Normalized convoy envelope ensuring exact sum(F_hanger) = w_total * L
         double dx = L / nSeg;
         var rawConvoy = new double[nSeg];
         double rawSum = 0.0;
@@ -174,7 +333,7 @@ public static class StructuralFeaEngine
         }
         double meanConvoy = rawSum / nSeg;
 
-        // 8. Segment-by-segment FEA envelope along 0..L
+        // 10. Segment-by-segment FEA envelope along 0..L
         var segments = new List<SegmentResult>(nSeg);
         double maxVonMises = 0.0;
         double minFoS = double.PositiveInfinity;
@@ -208,25 +367,60 @@ public static class StructuralFeaEngine
             double twistModeShape = Math.Abs(Math.Sin(Math.PI * u)) * 0.72 + Math.Abs(Math.Sin(2.0 * Math.PI * u)) * 0.28;
             double localTwistDeg = activeTwistDeg * twistModeShape;
 
-            // Bending moments (MN*m) & vertical shear (kN)
-            double myKnM = (staticMidMomentDead + staticMidMomentLive * cNorm) * parabShape * 1.40;
-            double mzKnM = lateralMidMoment * parabShape;
-            double vyKn = 0.015 * wTotal * L * Math.Abs(0.5 - u);
+            // Multi-hazard localized bending, shear & deflection additions (exact 0 when faults disabled)
+            double snapMomentKnM = 0.0;
+            double snapDeflM = 0.0;
+            foreach (int snapIdx in snappedSet)
+            {
+                double uk = cableU[snapIdx - 1];
+                snapMomentKnM += 0.0115 * wTotal * L * (L / StayCableCount) * CableLossDaf
+                    * Math.Exp(-Math.Pow((u - uk) / 0.085, 2.0));
+                snapDeflM += 0.48 * Math.Exp(-Math.Pow((u - uk) / 0.09, 2.0));
+            }
+
+            double pointMomentKnM = 0.0;
+            double pointShearKn = 0.0;
+            double pointDeflM = 0.0;
+            if (pForceKn > 0.0)
+            {
+                double infl = u <= pPosRatio ? u * (1.0 - pPosRatio) : pPosRatio * (1.0 - u);
+                pointMomentKnM = pForceKn * L * (0.095 * infl + 0.068 * Math.Exp(-Math.Pow((u - pPosRatio) / 0.06, 2.0)));
+                pointShearKn = pForceKn * (u <= pPosRatio ? (1.0 - pPosRatio) : pPosRatio);
+                pointDeflM = (pForceKn * L / (4.0 * hTotal))
+                    * (0.55 * sinMode1 * Math.Sin(Math.PI * pPosRatio) + 0.85 * Math.Exp(-Math.Pow((u - pPosRatio) / 0.075, 2.0)));
+            }
+
+            double seismicLatMomentKnM = seismicBaseShearKn > 0.0
+                ? 0.082 * seismicBaseShearKn * (L * 0.25) * parabShape
+                : 0.0;
+            double seismicShearKn = seismicBaseShearKn > 0.0
+                ? 0.28 * seismicBaseShearKn * Math.Abs(0.5 - u)
+                : 0.0;
+            double seismicHeaveM = seismicG > 0.0
+                ? 0.78 * seismicG * sinMode1 * (req.TmdEnabled ? 0.74 : 1.0)
+                : 0.0;
+
+            // Bending moments (kN*m) & vertical shear (kN)
+            double myKnM = ((staticMidMomentDead + staticMidMomentLive * cNorm) * parabShape * 1.40) * camberMomentFactor
+                + snapMomentKnM
+                + pointMomentKnM;
+            double mzKnM = lateralMidMoment * parabShape + seismicLatMomentKnM;
+            double vyKn = 0.015 * wTotal * L * Math.Abs(0.5 - u) + pointShearKn + seismicShearKn;
 
             // Torsional torque & warping stress
             double torsionShape = 0.55 * Math.Abs(Math.Sin(Math.PI * u)) + 0.45 * Math.Abs(Math.Cos(Math.PI * u));
             double tTorsKnM = SteelShearModulusKpa * jt * (Math.PI / L) * activeTwistRad * 0.55 * torsionShape;
-            double sigmaWarpMpa = 16.5 * localTwistDeg;
+            double sigmaWarpMpa = (16.5 * localTwistDeg) / (cfrp ? 1.10 : 1.0);
 
             double axialStressMpa = (myKnM / (wy * 1000.0)) + (mzKnM / (wz * 1000.0)) + sigmaWarpMpa;
             double shearStressMpa = (tTorsKnM / (wt * 1000.0)) + (vyKn / (2.0 * D * WebThicknessM * 1000.0));
             double vonMisesMpa = Math.Sqrt(axialStressMpa * axialStressMpa + 3.0 * shearStressMpa * shearStressMpa);
             double fos = sy / Math.Max(1.0, vonMisesMpa);
 
-            // Vertical elastic + live-load + dynamic heave deflection (m)
+            // Vertical elastic + live-load + dynamic heave + fault deflection (m)
             double staticDeflM = ((wLiveEq * L * L) / (8.0 * hTotal)) * 0.65 * sinMode1;
             double aeroHeaveM = 0.065 * activeTwistDeg * sinMode1;
-            double vertDeflM = staticDeflM + aeroHeaveM;
+            double vertDeflM = (staticDeflM + aeroHeaveM) * camberMomentFactor + snapDeflM + pointDeflM + seismicHeaveM;
 
             string segState = ClassifyState(fos, localTwistDeg);
 
@@ -258,8 +452,12 @@ public static class StructuralFeaEngine
         }
 
         string overallStatus = ClassifyState(minFoS, activeTwistDeg);
+        if (snappedCount > 0 && overallStatus == "SAFE" && (minFoS < 1.50 || peakCableUtilPct >= 45.0))
+        {
+            overallStatus = "WARNING";
+        }
 
-        // 9. Eurocode (EN 1993-2, EN 1991-1-4) & AASHTO LRFD Compliance Matrix
+        // 11. Eurocode (EN 1993-2, EN 1991-1-4, EN 1998-1) & AASHTO LRFD Compliance Matrix
         double cableSafeLimitKn = CableBreakingLoadPerCableKn / 2.2;
         double flutterMarginRatio = U > 0.01 ? uCritEff / U : 99.0;
         double deflLimitM = L / 400.0;
@@ -335,6 +533,47 @@ public static class StructuralFeaEngine
             nSeg
         );
 
+        // 12. A/B Unretrofitted vs TMD + CFRP Retrofit Diff Summary
+        RetrofitDiffSummary diffSummary;
+        double cfrpReductionPct = 0.0;
+        if (includeRetrofitComparison)
+        {
+            var baseline = AnalyzeInternal(req with { TmdEnabled = false, CfrpRetrofit = false }, includeRetrofitComparison: false);
+            var retrofitted = AnalyzeInternal(req with { TmdEnabled = true, CfrpRetrofit = true }, includeRetrofitComparison: false);
+            if (cfrp)
+            {
+                var withoutCfrp = AnalyzeInternal(req with { CfrpRetrofit = false }, includeRetrofitComparison: false);
+                cfrpReductionPct = withoutCfrp.MaxVonMisesMpa > 1e-6
+                    ? Round4((1.0 - maxVonMises / withoutCfrp.MaxVonMisesMpa) * 100.0)
+                    : 0.0;
+            }
+            diffSummary = new RetrofitDiffSummary(
+                BaselineMaxVonMisesMpa: baseline.MaxVonMisesMpa,
+                RetrofittedMaxVonMisesMpa: retrofitted.MaxVonMisesMpa,
+                VonMisesDeltaPct: baseline.MaxVonMisesMpa > 1e-6
+                    ? Round4(((retrofitted.MaxVonMisesMpa - baseline.MaxVonMisesMpa) / baseline.MaxVonMisesMpa) * 100.0)
+                    : 0.0,
+                BaselineTwistDeg: baseline.ActiveTwistDeg,
+                RetrofittedTwistDeg: retrofitted.ActiveTwistDeg,
+                TwistDeltaPct: baseline.ActiveTwistDeg > 1e-6
+                    ? Round4(((retrofitted.ActiveTwistDeg - baseline.ActiveTwistDeg) / baseline.ActiveTwistDeg) * 100.0)
+                    : 0.0,
+                BaselineDeflectionM: baseline.MaxVerticalDeflectionM,
+                RetrofittedDeflectionM: retrofitted.MaxVerticalDeflectionM,
+                DeflectionDeltaPct: baseline.MaxVerticalDeflectionM > 1e-6
+                    ? Round4(((retrofitted.MaxVerticalDeflectionM - baseline.MaxVerticalDeflectionM) / baseline.MaxVerticalDeflectionM) * 100.0)
+                    : 0.0,
+                BaselineMinFoS: baseline.MinFactorOfSafety,
+                RetrofittedMinFoS: retrofitted.MinFactorOfSafety,
+                BaselineCriticalFlutterMs: baseline.EffectiveFlutterVelocityMs,
+                RetrofittedCriticalFlutterMs: retrofitted.EffectiveFlutterVelocityMs
+            );
+        }
+        else
+        {
+            diffSummary = new RetrofitDiffSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
         return new BridgeAnalysisResponse(
             Status: overallStatus,
             HorizontalCableTensionKn: Round4(hTotal),
@@ -360,7 +599,14 @@ public static class StructuralFeaEngine
             TmdActiveMassTons: Round4(tmdActiveMassTons),
             DeterministicDigest: digest,
             Segments: segments,
-            ComplianceChecks: checks
+            ComplianceChecks: checks,
+            ModalFrequenciesHz: modalFrequencies,
+            StayCables: stayCables,
+            PeakCableUtilizationPct: Round4(peakCableUtilPct),
+            SeismicBaseShearKn: Round4(seismicBaseShearKn),
+            SeismicBearingDemandMm: Round4(seismicBearingDemandMm),
+            CfrpStressReductionPct: Round4(cfrpReductionPct),
+            RetrofitComparison: diffSummary
         );
     }
 
@@ -370,15 +616,15 @@ public static class StructuralFeaEngine
         if (errors.Count > 0)
             throw new ArgumentException(string.Join(" ", errors));
 
-        var baseUncontrolled = Analyze(req.Bridge with { TmdEnabled = false });
-        var baseTmd = Analyze(req.Bridge with { TmdEnabled = true });
+        var baseUncontrolled = AnalyzeInternal(req.Bridge with { TmdEnabled = false }, false);
+        var baseTmd = AnalyzeInternal(req.Bridge with { TmdEnabled = true }, false);
 
         var points = new List<FlutterSweepPoint>();
         for (double w = 0.0; w <= req.MaxWindMs + 1e-9; w += req.StepMs)
         {
             double clampedW = Math.Min(75.0, Round4(w));
-            var unc = Analyze(req.Bridge with { WindSpeedMs = clampedW, TmdEnabled = false });
-            var tmd = Analyze(req.Bridge with { WindSpeedMs = clampedW, TmdEnabled = true });
+            var unc = AnalyzeInternal(req.Bridge with { WindSpeedMs = clampedW, TmdEnabled = false }, false);
+            var tmd = AnalyzeInternal(req.Bridge with { WindSpeedMs = clampedW, TmdEnabled = true }, false);
             bool lockIn = Math.Abs(unc.StrouhalVortexFreqHz - unc.TorsionalFlutterFreqHz) / unc.TorsionalFlutterFreqHz < 0.18;
 
             points.Add(new FlutterSweepPoint(
@@ -403,6 +649,183 @@ public static class StructuralFeaEngine
         );
     }
 
+    public static TransientHistoryResponse RunTransientHistory(TransientHistoryRequest req)
+    {
+        var errors = ValidateBridgeRequest(req.Bridge);
+        if (errors.Count > 0)
+            throw new ArgumentException(string.Join(" ", errors));
+        double dur = Math.Clamp(req.DurationSec, 10.0, 120.0);
+        int count = Math.Clamp(req.SampleCount, 31, 241);
+
+        var active = AnalyzeInternal(req.Bridge, false);
+        var unc = AnalyzeInternal(req.Bridge with { TmdEnabled = false, CfrpRetrofit = false }, false);
+
+        double f1 = active.VerticalBendingFreqHz;
+        double ft = active.TorsionalFlutterFreqHz;
+        double f3 = active.ModalFrequenciesHz[2];
+        double f4 = active.ModalFrequenciesHz[3];
+        double fs = active.StrouhalVortexFreqHz;
+        double basePeakCableMn = active.StayCables.Max(c => c.TensionKn) / 1000.0;
+        bool hasSnap = req.Bridge.SnappedCableIndices is { Count: > 0 };
+
+        var samples = new List<TransientSample>(count);
+        double peakDefl = 0.0;
+        double peakTwist = 0.0;
+
+        for (int i = 0; i < count; i++)
+        {
+            double t = (dur * i) / (count - 1);
+            double convoyRatio = ((t * 0.032) % 1.0);
+            double convoyInfluence = Math.Sin(Math.PI * convoyRatio);
+
+            // Wind buffeting + torsional flutter phase
+            double flutterEnv = req.Bridge.TmdEnabled
+                ? (0.65 + 0.35 * Math.Exp(-t / 16.0))
+                : (0.70 + 0.30 * (1.0 - Math.Exp(-t / 14.0)));
+            double twistT = active.ActiveTwistDeg * flutterEnv
+                * (0.82 * Math.Sin(2.0 * Math.PI * ft * t) + 0.18 * Math.Sin(2.0 * Math.PI * f4 * t + 0.6));
+
+            // Seismic pulse centered around t = 18s
+            double seismicPulse = req.Bridge.SeismicPgaG > 0.0
+                ? req.Bridge.SeismicPgaG * Math.Exp(-Math.Pow((t - 18.0) / 7.5, 2.0))
+                  * (0.68 * Math.Sin(2.0 * Math.PI * (f1 * 3.8) * t) + 0.32 * Math.Cos(2.0 * Math.PI * (ft * 2.4) * t))
+                : 0.0;
+
+            // Cable-loss dynamic ringdown impulse at t = 12s
+            double snapRing = hasSnap && t >= 12.0
+                ? 0.34 * Math.Exp(-(t - 12.0) * 0.18) * Math.Sin(2.0 * Math.PI * f1 * 2.2 * (t - 12.0))
+                : 0.0;
+
+            double deflT = active.MaxVerticalDeflectionM * (0.62 + 0.24 * convoyInfluence)
+                + 0.14 * active.MaxVerticalDeflectionM * Math.Sin(2.0 * Math.PI * f1 * t)
+                + Math.Abs(seismicPulse) * 0.85
+                + snapRing;
+
+            double cableMnT = basePeakCableMn * (1.0 + 0.06 * convoyInfluence + 0.08 * Math.Abs(seismicPulse) + Math.Abs(snapRing) * 0.25);
+
+            if (Math.Abs(deflT) > peakDefl) peakDefl = Math.Abs(deflT);
+            if (Math.Abs(twistT) > peakTwist) peakTwist = Math.Abs(twistT);
+
+            samples.Add(new TransientSample(
+                TimeSec: Round4(t),
+                MidspanDeflectionM: Round4(deflT),
+                TorsionalTwistDeg: Round4(twistT),
+                PeakCableTensionMn: Round4(cableMnT),
+                SeismicGroundAccelG: Round4(seismicPulse),
+                ConvoyCentroidRatio: Round4(convoyRatio)
+            ));
+        }
+
+        // 32-bin modal FFT spectral density (0.04..1.28 Hz)
+        var spectrum = new List<ModalSpectrumBin>(32);
+        double tmdScale = req.Bridge.TmdEnabled ? (1.0 - ComputeTmdAttenuationFraction(req.Bridge.TmdMassRatio)) : 1.0;
+        for (int b = 0; b < 32; b++)
+        {
+            double freq = 0.04 + b * 0.04;
+            double p1 = 0.65 * Math.Exp(-Math.Pow((freq - f1) / 0.032, 2.0));
+            double p2 = (0.45 + 0.55 * (unc.UncontrolledTwistDeg / 28.0)) * Math.Exp(-Math.Pow((freq - ft) / 0.036, 2.0));
+            double p3 = 0.32 * Math.Exp(-Math.Pow((freq - f3) / 0.042, 2.0));
+            double p4 = 0.26 * Math.Exp(-Math.Pow((freq - f4) / 0.045, 2.0));
+            double pS = (req.Bridge.WindSpeedMs > 4.0 ? 0.38 : 0.05) * Math.Exp(-Math.Pow((freq - Math.Min(1.24, fs)) / 0.048, 2.0));
+
+            double uncPsd = p1 + p2 + p3 + p4 + pS;
+            double actPsd = p1 * (req.Bridge.CfrpRetrofit ? 0.85 : 1.0)
+                + p2 * tmdScale * tmdScale
+                + p3 * 0.88
+                + p4 * tmdScale
+                + pS * (req.Bridge.TmdEnabled ? 0.45 : 1.0);
+
+            string label = "";
+            if (Math.Abs(freq - f1) < 0.025) label = "f1";
+            else if (Math.Abs(freq - ft) < 0.025) label = "f2(ft)";
+            else if (Math.Abs(freq - f3) < 0.025) label = "f3";
+            else if (Math.Abs(freq - f4) < 0.025) label = "f4";
+            else if (fs <= 1.26 && Math.Abs(freq - fs) < 0.025) label = "fs";
+
+            spectrum.Add(new ModalSpectrumBin(
+                FrequencyHz: Round4(freq),
+                UncontrolledPsd: Round4(uncPsd),
+                ActivePsd: Round4(actPsd),
+                ModeLabel: label
+            ));
+        }
+
+        return new TransientHistoryResponse(
+            DurationSec: Round4(dur),
+            ModalFrequenciesHz: active.ModalFrequenciesHz,
+            PeakTransientDeflectionM: Round4(peakDefl),
+            PeakTransientTwistDeg: Round4(peakTwist),
+            Samples: samples,
+            Spectrum: spectrum
+        );
+    }
+
+    public static PretensionOptimizationResponse OptimizeCablePretension(PretensionOptimizationRequest req)
+    {
+        var errors = ValidateBridgeRequest(req.Bridge);
+        if (errors.Count > 0)
+            throw new ArgumentException(string.Join(" ", errors));
+
+        double targetFoS = Math.Clamp(req.TargetMinFoS, 1.25, 2.50);
+        var baseline = AnalyzeInternal(req.Bridge, false);
+
+        double[] grid = { 0.80, 0.88, 0.96, 1.00, 1.06, 1.10, 1.12, 1.16, 1.22, 1.28 };
+        var candidates = new List<PretensionCandidate>(grid.Length);
+
+        bool needTmd = baseline.ActiveTwistDeg > 3.50 || baseline.MinFactorOfSafety < targetFoS;
+        double recTmdMu = baseline.UncontrolledTwistDeg > 14.0 ? 0.035 : Math.Max(0.025, req.Bridge.TmdMassRatio);
+        bool needCfrp = req.Bridge.CfrpRetrofit
+            || (req.Bridge.SnappedCableIndices is { Count: > 0 })
+            || req.Bridge.SeismicPgaG >= 0.30
+            || req.Bridge.WindSpeedMs >= 52.0;
+
+        PretensionCandidate? best = null;
+        foreach (double p in grid)
+        {
+            var probe = AnalyzeInternal(req.Bridge with
+            {
+                CablePretensionFactor = p,
+                TmdEnabled = needTmd || req.Bridge.TmdEnabled,
+                TmdMassRatio = recTmdMu,
+                CfrpRetrofit = needCfrp
+            }, false);
+
+            double deckReserve = probe.MinFactorOfSafety / targetFoS;
+            double cableReserve = 45.0 / Math.Max(1.0, probe.PeakCableUtilizationPct);
+            double score = Math.Min(deckReserve, cableReserve) * 0.72 + (deckReserve * 0.28);
+            bool compliant = probe.MinFactorOfSafety >= targetFoS && probe.PeakCableUtilizationPct <= 45.0;
+
+            var cand = new PretensionCandidate(
+                CablePretensionFactor: Round4(p),
+                MinFactorOfSafety: probe.MinFactorOfSafety,
+                MaxVonMisesMpa: probe.MaxVonMisesMpa,
+                PeakCableUtilizationPct: probe.PeakCableUtilizationPct,
+                CompositeReserveScore: Round4(score),
+                EurocodeCompliant: compliant
+            );
+            candidates.Add(cand);
+
+            if (best is null || cand.CompositeReserveScore > best.CompositeReserveScore)
+            {
+                best = cand;
+            }
+        }
+
+        var winner = best!;
+        return new PretensionOptimizationResponse(
+            RecommendedPretensionFactor: winner.CablePretensionFactor,
+            RecommendedTmdEnabled: needTmd || req.Bridge.TmdEnabled,
+            RecommendedTmdMassRatio: Round4(recTmdMu),
+            RecommendedCfrpRetrofit: needCfrp,
+            BaselineMinFoS: baseline.MinFactorOfSafety,
+            OptimizedMinFoS: winner.MinFactorOfSafety,
+            BaselineMaxVonMisesMpa: baseline.MaxVonMisesMpa,
+            OptimizedMaxVonMisesMpa: winner.MaxVonMisesMpa,
+            PeakCableUtilizationPct: winner.PeakCableUtilizationPct,
+            Candidates: candidates
+        );
+    }
+
     public static DamperCatalogResponse GetDamperCatalog(double mainSpanM = 1400.0, double windSpeedMs = 44.0)
     {
         var baseReq = new BridgeAnalysisRequest
@@ -411,7 +834,7 @@ public static class StructuralFeaEngine
             WindSpeedMs = Math.Clamp(windSpeedMs, 0.0, 75.0),
             TmdEnabled = false
         };
-        var unc = Analyze(baseReq);
+        var unc = AnalyzeInternal(baseReq, false);
 
         var specs = new (string Id, string Name, double Mu)[]
         {
@@ -424,7 +847,7 @@ public static class StructuralFeaEngine
         var presets = new List<DamperPreset>(specs.Length);
         foreach (var (id, name, mu) in specs)
         {
-            var res = Analyze(baseReq with { TmdEnabled = true, TmdMassRatio = mu });
+            var res = AnalyzeInternal(baseReq with { TmdEnabled = true, TmdMassRatio = mu }, false);
             presets.Add(new DamperPreset(
                 Id: id,
                 Name: name,
@@ -452,7 +875,7 @@ public static class StructuralFeaEngine
             throw new ArgumentException("format must be either 'json' or 'csv'.");
 
         var analysis = Analyze(req.Bridge);
-        const string suite = "EN 1993-2 / EN 1991-1-4 / AASHTO LRFD";
+        const string suite = "EN 1993-2 / EN 1991-1-4 / EN 1998-1 / AASHTO LRFD";
 
         if (format == "json")
         {
@@ -479,9 +902,16 @@ public static class StructuralFeaEngine
                     analysis.TmdAttenuationPct,
                     analysis.MaxVonMisesMpa,
                     analysis.MinFactorOfSafety,
-                    analysis.MaxVerticalDeflectionM
+                    analysis.MaxVerticalDeflectionM,
+                    analysis.ModalFrequenciesHz,
+                    analysis.PeakCableUtilizationPct,
+                    analysis.SeismicBaseShearKn,
+                    analysis.SeismicBearingDemandMm,
+                    analysis.CfrpStressReductionPct
                 },
+                retrofitComparison = analysis.RetrofitComparison,
                 complianceChecks = analysis.ComplianceChecks,
+                stayCables = analysis.StayCables,
                 segments = analysis.Segments
             };
             string jsonPayload = JsonSerializer.Serialize(reportDoc, IndentedJsonOptions);

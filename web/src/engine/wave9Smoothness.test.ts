@@ -11,22 +11,73 @@ import {
   resolveStudioShortcut,
 } from './wave9Runtime';
 import { TRANSLATIONS } from '../i18n/translations';
+import {
+  evaluateDiurnalAtmosphere,
+  createArchitecturalConcretePbr,
+  createTerrainHeightSplatPbr,
+  createBrushedMetalPbr,
+  createForgedCarbonPbr,
+  DisposableRegistry,
+  clampDeltaTime,
+  dampFactor,
+  evaluateRayAabbSightline,
+  MeasurementRulerTool,
+} from '../graphics';
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 
-describe('Wave 9 VIP Pro Smoothness & 60/120Hz rAF Runtime Guards', () => {
-  it('enforces visibilitychange, IntersectionObserver, reduced-motion, clamped dt, exp lerp, and scene.traverse dispose in Bridge3DViewport', () => {
-    const src = fs.readFileSync(path.join(SRC_ROOT, 'components/Bridge3DViewport.tsx'), 'utf8');
-    expect(src).toContain("document.addEventListener('visibilitychange'");
-    expect(src).toContain('document.hidden');
-    expect(src).toContain('IntersectionObserver');
-    expect(src).toContain('prefers-reduced-motion: reduce');
-    expect(src).toContain('Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.05)');
-    expect(src).toContain('1 - Math.exp(');
-    expect(src).toContain('scene.traverse(');
-    expect(src).toContain('obj.geometry.dispose()');
-    expect(src).toContain('mat.dispose()');
-    expect(src).toContain('renderer.dispose()');
+describe('Wave 9 + Wave 11 AAA Graphics Kit & 60/120Hz rAF Runtime Guards', () => {
+  it('enforces StudioStageRuntime lifecycle, visibilitychange, IntersectionObserver, clamped dt, and exhaustive disposal', () => {
+    const runtimeSrc = fs.readFileSync(path.join(SRC_ROOT, 'graphics/studioStageRuntime.ts'), 'utf8');
+    expect(runtimeSrc).toContain("document.addEventListener('visibilitychange'");
+    expect(runtimeSrc).toContain('document.hidden');
+    expect(runtimeSrc).toContain('IntersectionObserver');
+    expect(runtimeSrc).toContain('window.__TVT_STAGE_METRICS__');
+    expect(runtimeSrc).toContain('this.scene.traverse(');
+    expect(runtimeSrc).toContain('this.renderer.dispose()');
+
+    const engineSrc = fs.readFileSync(path.join(SRC_ROOT, 'engine/fjordBridge3dEngine.ts'), 'utf8');
+    expect(engineSrc).toContain('SkyDiurnalPMREM');
+    expect(engineSrc).toContain('createWaterFresnelMaterial');
+    expect(engineSrc).toContain('createAtmosphericSkyMaterial');
+    expect(engineSrc).toContain('createSectionCutawayMaterial');
+    expect(engineSrc).toContain('createVolumetricFieldMaterial');
+    expect(engineSrc).toContain('OrbitControls');
+    expect(engineSrc).toContain('this.pmrem.dispose()');
+    expect(engineSrc).toContain('this.runtime.dispose()');
+  });
+
+  it('evaluates continuous diurnal Nordic sky & golden-hour/night photometry smoothly', () => {
+    const golden = evaluateDiurnalAtmosphere(17.25, 'vernal');
+    const noon = evaluateDiurnalAtmosphere(12.5, 'vernal');
+    const night = evaluateDiurnalAtmosphere(20.5, 'vernal');
+
+    expect(golden.activeKeyframe).toBe('golden');
+    expect(golden.goldenFactor).toBeGreaterThan(0.5);
+    expect(noon.activeKeyframe).toBe('noon');
+    expect(noon.sunIntensity).toBeGreaterThan(night.sunIntensity);
+    expect(night.activeKeyframe).toBe('night');
+    expect(night.starVisibility).toBeGreaterThan(0.8);
+    expect(night.nightFactor).toBeGreaterThan(0.85);
+  });
+
+  it('generates deterministic procedural PBR texture stacks with zero GPU leaks on disposeAll()', () => {
+    const reg = new DisposableRegistry();
+    const concrete = createArchitecturalConcretePbr({ size: 256, registry: reg });
+    const terrain = createTerrainHeightSplatPbr({ size: 256, biome: 'alpine-fjord', registry: reg });
+    const metal = createBrushedMetalPbr({ size: 256, preset: 'brushed-titanium', registry: reg });
+    const carbon = createForgedCarbonPbr({ size: 256, pattern: 'twill', registry: reg });
+
+    expect(concrete.map.image.width).toBe(256);
+    expect(terrain.heightData).toBeDefined();
+    expect(terrain.heightData!.length).toBe(256 * 256);
+    expect(metal.metalnessMap).toBeDefined();
+    expect(carbon.normalMap).toBeDefined();
+    expect(reg.textureCount).toBeGreaterThanOrEqual(14);
+
+    reg.disposeAll();
+    expect(reg.count).toBe(0);
+    expect(reg.textureCount).toBe(0);
   });
 
   it('clamps large tab-resume frame deltas to 0.05s and rejects negative deltas', () => {
@@ -34,6 +85,8 @@ describe('Wave 9 VIP Pro Smoothness & 60/120Hz rAF Runtime Guards', () => {
     expect(clampFrameDelta(950, 1000)).toBe(0);
     expect(clampFrameDelta(1016, 1000)).toBeCloseTo(0.016, 6);
     expect(clampFrameDelta(8200, 1000)).toBe(MAX_FRAME_DT);
+    expect(clampDeltaTime(-0.5)).toBe(0);
+    expect(clampDeltaTime(1.5)).toBe(0.05);
   });
 
   it('maintains frame-rate-independent exponential camera convergence across 60Hz and 120Hz', () => {
@@ -47,6 +100,43 @@ describe('Wave 9 VIP Pro Smoothness & 60/120Hz rAF Runtime Guards', () => {
     }
     expect(Math.abs(pos60 - pos120)).toBeLessThan(1e-6);
     expect(pos60).toBeCloseTo(1 - Math.exp(-5.2), 6);
+    expect(dampFactor(5.2, 1 / 60)).toBeCloseTo(expLerpAlpha(5.2, 1 / 60), 8);
+  });
+
+  it('evaluates slab-method ray-vs-AABB spatial clearance accurately', () => {
+    const clear = evaluateRayAabbSightline([0, 15, 0], [50, 15, 0], [
+      { id: 'pylon', name: 'Pylon', min: [20, 0, 10], max: [25, 50, 18] },
+    ]);
+    expect(clear.status).toBe('CLEAR');
+
+    const blocked = evaluateRayAabbSightline([0, 15, 0], [50, 15, 0], [
+      { id: 'pylon', name: 'Pylon', min: [20, 0, -4], max: [25, 50, 4] },
+    ]);
+    expect(blocked.status).toBe('OBSTRUCTED');
+    expect(blocked.blockingObstacleId).toBe('pylon');
+  });
+
+  it('wires 2-point 3D MeasurementRulerTool cleanly with updateDraftEnd before commitDraft (non-zero span)', () => {
+    const ruler = new MeasurementRulerTool();
+    ruler.beginDraft([-10, 14.5, 0]);
+    ruler.updateDraftEnd([20, 14.5, 0]);
+    const committed = ruler.commitDraft('Span');
+    expect(committed).not.toBeNull();
+    expect(committed!.startWorld).toEqual([-10, 14.5, 0]);
+    expect(committed!.endWorld).toEqual([20, 14.5, 0]);
+    expect(Math.hypot(
+      committed!.endWorld[0] - committed!.startWorld[0],
+      committed!.endWorld[1] - committed!.startWorld[1],
+      committed!.endWorld[2] - committed!.startWorld[2],
+    )).toBeCloseTo(30, 6);
+
+    const engineSrc = fs.readFileSync(path.join(SRC_ROOT, 'engine/fjordBridge3dEngine.ts'), 'utf8');
+    expect(engineSrc).toContain('this.rulerTool.updateDraftEnd(');
+    expect(engineSrc).toContain('this.rulerTool.commitDraft(');
+    expect(engineSrc.match(/new THREE\.Euler\(/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    const onFrameIdx = engineSrc.indexOf('private onFrame(');
+    expect(onFrameIdx).toBeGreaterThan(-1);
+    expect(engineSrc.slice(onFrameIdx)).not.toContain('new THREE.Euler(');
   });
 
   it('ignores studio keyboard shortcuts inside form inputs, selects, textareas, and contentEditable', () => {
@@ -61,7 +151,7 @@ describe('Wave 9 VIP Pro Smoothness & 60/120Hz rAF Runtime Guards', () => {
     expect(resolveStudioShortcut({ key: 'l', ctrlKey: true, target: null })).toBeNull();
   });
 
-  it('maps 1-4 tabs, Space pause, R camera reset, L EN/VI toggle, ? help, and Escape cleanly', () => {
+  it('maps 1-4 modules, Space pause, R camera reset, L EN/VI toggle, ? help, and Escape cleanly', () => {
     expect(resolveStudioShortcut({ key: '1', target: null })).toEqual({ type: 'tab', index: 0 });
     expect(resolveStudioShortcut({ key: '4', target: null })).toEqual({ type: 'tab', index: 3 });
     expect(resolveStudioShortcut({ key: ' ', code: 'Space', target: null })).toEqual({

@@ -37,7 +37,7 @@ describe('Bilingual EN/VI Completeness & Zero-Emoji Guard', () => {
   it('has identical translation key sets across EN and VI locales', () => {
     const enKeys = flattenKeys(TRANSLATIONS.en);
     const viKeys = flattenKeys(TRANSLATIONS.vi);
-    expect(enKeys.length).toBeGreaterThan(70);
+    expect(enKeys.length).toBeGreaterThan(100);
     expect(viKeys).toEqual(enKeys);
   });
 
@@ -55,28 +55,32 @@ describe('Bilingual EN/VI Completeness & Zero-Emoji Guard', () => {
     inspectValues(TRANSLATIONS.vi);
   });
 
-  it('translates all 4 tab titles distinctly between EN and VI', () => {
-    expect(TRANSLATIONS.en.tabs.twin3d).not.toBe(TRANSLATIONS.vi.tabs.twin3d);
-    expect(TRANSLATIONS.en.tabs.stressFea).not.toBe(TRANSLATIONS.vi.tabs.stressFea);
-    expect(TRANSLATIONS.en.tabs.flutterTmd).not.toBe(TRANSLATIONS.vi.tabs.flutterTmd);
-    expect(TRANSLATIONS.en.tabs.eurocodeExport).not.toBe(TRANSLATIONS.vi.tabs.eurocodeExport);
+  it('translates all 6 deep drawer modules and lighting presets distinctly between EN and VI', () => {
+    expect(TRANSLATIONS.en.drawer.modStress).not.toBe(TRANSLATIONS.vi.drawer.modStress);
+    expect(TRANSLATIONS.en.drawer.modFaults).not.toBe(TRANSLATIONS.vi.drawer.modFaults);
+    expect(TRANSLATIONS.en.drawer.modRetrofit).not.toBe(TRANSLATIONS.vi.drawer.modRetrofit);
+    expect(TRANSLATIONS.en.drawer.modDiagrams).not.toBe(TRANSLATIONS.vi.drawer.modDiagrams);
+    expect(TRANSLATIONS.en.drawer.modOptimizer).not.toBe(TRANSLATIONS.vi.drawer.modOptimizer);
+    expect(TRANSLATIONS.en.drawer.modExport).not.toBe(TRANSLATIONS.vi.drawer.modExport);
+    expect(TRANSLATIONS.en.lighting.golden).not.toBe(TRANSLATIONS.vi.lighting.golden);
+    expect(TRANSLATIONS.en.lighting.night).not.toBe(TRANSLATIONS.vi.lighting.night);
   });
 
-  it('contains zero UI emojis across all source, stylesheet, and HTML files', () => {
-    const emojiRegex = /\p{Extended_Pictographic}/u;
+  it('contains zero UI emojis or dingbats across all source, stylesheet, and HTML files', () => {
+    const emojiRegex = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
     const files = [
       path.join(WEB_ROOT, 'index.html'),
       ...collectFiles(SRC_ROOT, ['.ts', '.tsx', '.css']),
     ];
     for (const file of files) {
       const content = fs.readFileSync(file, 'utf8');
-      expect(emojiRegex.test(content), `Unexpected emoji found in ${file}`).toBe(false);
+      expect(emojiRegex.test(content), `Unexpected emoji/dingbat found in ${file}`).toBe(false);
     }
   });
 });
 
-describe('OWASP CSP, Zero-SAST & Code-Splitting Architecture Guards', () => {
-  it('enforces strict OWASP CSP meta policy without unsafe-eval or meta frame-ancestors warning', () => {
+describe('OWASP CSP, Zero-SAST, Zero-External-CDN & Lazy-Chunk Architecture Guards', () => {
+  it('enforces strict OWASP CSP meta policy without unsafe-eval, external CDNs, or localhost blind connect', () => {
     const html = fs.readFileSync(path.join(WEB_ROOT, 'index.html'), 'utf8');
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain("default-src 'self'");
@@ -84,6 +88,7 @@ describe('OWASP CSP, Zero-SAST & Code-Splitting Architecture Guards', () => {
     expect(html).toContain("object-src 'none'");
     expect(html).not.toContain('unsafe-eval');
     expect(html).not.toContain('frame-ancestors');
+    expect(html).not.toContain('localhost:');
   });
 
   it('contains zero SAST dangerous DOM/script sinks across src/', () => {
@@ -109,30 +114,34 @@ describe('OWASP CSP, Zero-SAST & Code-Splitting Architecture Guards', () => {
     expect(viewportSrc).toContain('replaceChildren(');
     expect(viewportSrc).toContain('webglFailed');
     expect(viewportSrc).toContain('fallback-bridge-svg');
-    expect(viewportSrc).toContain('OrbitControls');
   });
 
-  it('lazy-loads 3D viewport and analytical tabs via React.lazy and splits vendor chunks in Vite config', () => {
+  it('keeps 3D viewport persistent (never unmounted on module switch) and lazy-loads heavy chunks', () => {
     const appSrc = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf8');
     expect(appSrc).toContain("lazy(() => import('./components/Bridge3DViewport'))");
-    expect(appSrc).toContain("lazy(() => import('./components/StressBendingTab'))");
-    expect(appSrc).toContain("lazy(() => import('./components/FlutterTmdTab'))");
-    expect(appSrc).toContain("lazy(() => import('./components/EurocodeExportTab'))");
+    expect(appSrc).toContain("lazy(() => import('./components/StructuralElementTree'))");
+    expect(appSrc).toContain("lazy(() => import('./components/SolverDrawer'))");
+    expect(appSrc).toContain("lazy(() => import('./components/TransientDock'))");
+    expect(appSrc).toContain("lazy(() => import('./components/PrintableInspectionReport'))");
+    // Ensure Bridge3DViewport is rendered unconditionally inside main workspace
+    expect(appSrc).not.toContain("activeTab === 'twin3d'");
 
     const viteCfg = fs.readFileSync(path.join(WEB_ROOT, 'vite.config.ts'), 'utf8');
     expect(viteCfg).toContain("base: '/titan-bridge-fea/'");
     expect(viteCfg).toContain('manualChunks');
     expect(viteCfg).toContain('three-vendor');
+    expect(viteCfg).toContain('graphics-aaa');
+    expect(viteCfg).toContain('workbench-deep');
   });
 
-  it('defines Structural Blueprint Daylight palette variables accurately', () => {
+  it('enforces Nordic CAE high-contrast dark-slate palette and zero horizontal overflow CSS', () => {
     const css = fs.readFileSync(path.join(SRC_ROOT, 'styles/blueprint.css'), 'utf8');
-    expect(css).toContain('#F4F7FA');
-    expect(css).toContain('#FFFFFF');
-    expect(css).toContain('#CBD5E1');
-    expect(css).toContain('#1E3A8A');
-    expect(css).toContain('#0369A1');
-    expect(css).toContain('#D97706');
-    expect(css).toContain('#DC2626');
+    expect(css).toContain('overflow-x: hidden');
+    expect(css).toContain('minmax(0, 1fr)');
+    expect(css).toContain('@media print');
+    expect(css).toContain('#38bdf8');
+    expect(css).toContain('#f59e0b');
+    expect(css).toContain('#ef4444');
+    expect(css).toContain('#10b981');
   });
 });

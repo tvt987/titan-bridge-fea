@@ -4,17 +4,47 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/titan-bridge-fea/',
   plugins: [react()],
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:5182',
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     target: 'es2022',
     sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) {
+          const norm = id.replace(/\\/g, '/');
+          if (norm.includes('node_modules/three')) {
             return 'three-vendor';
           }
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+          if (norm.includes('node_modules/react') || norm.includes('node_modules/react-dom')) {
             return 'react-vendor';
+          }
+          if (
+            norm.includes('/src/graphics/') ||
+            norm.includes('/src/engine/fjordBridge3dEngine') ||
+            norm.includes('/src/components/Bridge3DViewport')
+          ) {
+            return 'graphics-aaa';
+          }
+          if (
+            norm.includes('/src/components/SolverDrawer') ||
+            norm.includes('/src/components/StructuralElementTree') ||
+            norm.includes('/src/components/TransientDock') ||
+            norm.includes('/src/components/PrintableInspectionReport')
+          ) {
+            return 'workbench-deep';
+          }
+          if (norm.includes('/src/engine/')) {
+            return 'fea-engine';
+          }
+          if (norm.includes('/src/i18n/')) {
+            return 'i18n-bundle';
           }
           return undefined;
         },

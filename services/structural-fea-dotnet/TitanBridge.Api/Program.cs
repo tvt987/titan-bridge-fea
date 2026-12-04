@@ -53,6 +53,30 @@ app.MapPost("/api/v1/flutter-sweep", (FlutterSweepRequest? request) =>
     return Results.Ok(StructuralFeaEngine.RunFlutterSweep(req));
 });
 
+app.MapPost("/api/v1/transient-history", (TransientHistoryRequest? request) =>
+{
+    var req = request ?? new TransientHistoryRequest();
+    var errors = StructuralFeaEngine.ValidateBridgeRequest(req.Bridge);
+    if (errors.Count > 0)
+    {
+        return Results.BadRequest(new ErrorResponse("Invalid transient history parameters.", errors));
+    }
+
+    return Results.Ok(StructuralFeaEngine.RunTransientHistory(req));
+});
+
+app.MapPost("/api/v1/optimize-pretension", (PretensionOptimizationRequest? request) =>
+{
+    var req = request ?? new PretensionOptimizationRequest();
+    var errors = StructuralFeaEngine.ValidateBridgeRequest(req.Bridge);
+    if (errors.Count > 0)
+    {
+        return Results.BadRequest(new ErrorResponse("Invalid pre-tension optimization parameters.", errors));
+    }
+
+    return Results.Ok(StructuralFeaEngine.OptimizeCablePretension(req));
+});
+
 app.MapGet("/api/v1/dampers", (double? mainSpanM, double? windSpeedMs) =>
 {
     double span = mainSpanM ?? 1400.0;

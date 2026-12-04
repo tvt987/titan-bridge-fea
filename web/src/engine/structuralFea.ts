@@ -1,4 +1,5 @@
 export type StructuralState = 'SAFE' | 'WARNING' | 'CRITICAL';
+export type CableState = 'SAFE' | 'WARNING' | 'CRITICAL' | 'SNAPPED';
 export type ComplianceStatus = 'PASS' | 'WARN' | 'FAIL';
 export type ExportFormat = 'json' | 'csv';
 
@@ -15,6 +16,27 @@ export interface BridgeAnalysisRequest {
   tmdMassRatio: number;
   steelYieldMpa: number;
   segmentCount: number;
+  // Wave 11 Multi-Hazard, Stay-Cable & Retrofit Extensions
+  snappedCableIndices: number[];
+  pointLoadMassTons: number;
+  pointLoadPositionRatio: number;
+  seismicPgaG: number;
+  cfrpRetrofit: boolean;
+  cablePretensionFactor: number;
+}
+
+export interface StayCableResult {
+  index: number;
+  code: string;
+  pylon: 'NORTH' | 'SOUTH';
+  spanPositionRatio: number;
+  lengthM: number;
+  inclinationDeg: number;
+  tensionKn: number;
+  axialStressMpa: number;
+  utilizationPct: number;
+  snapped: boolean;
+  state: CableState;
 }
 
 export interface SegmentResult {
@@ -47,6 +69,22 @@ export interface ComplianceCheck {
   status: ComplianceStatus;
 }
 
+export interface RetrofitDiffSummary {
+  baselineMaxVonMisesMpa: number;
+  retrofittedMaxVonMisesMpa: number;
+  vonMisesDeltaPct: number;
+  baselineTwistDeg: number;
+  retrofittedTwistDeg: number;
+  twistDeltaPct: number;
+  baselineDeflectionM: number;
+  retrofittedDeflectionM: number;
+  deflectionDeltaPct: number;
+  baselineMinFoS: number;
+  retrofittedMinFoS: number;
+  baselineCriticalFlutterMs: number;
+  retrofittedCriticalFlutterMs: number;
+}
+
 export interface BridgeAnalysisResponse {
   status: StructuralState;
   horizontalCableTensionKn: number;
@@ -73,6 +111,13 @@ export interface BridgeAnalysisResponse {
   deterministicDigest: string;
   segments: SegmentResult[];
   complianceChecks: ComplianceCheck[];
+  modalFrequenciesHz: number[];
+  stayCables: StayCableResult[];
+  peakCableUtilizationPct: number;
+  seismicBaseShearKn: number;
+  seismicBearingDemandMm: number;
+  cfrpStressReductionPct: number;
+  retrofitComparison: RetrofitDiffSummary;
 }
 
 export interface FlutterSweepPoint {
@@ -123,6 +168,53 @@ export interface EurocodeExportResponse {
   payload: string;
 }
 
+export interface TransientSample {
+  timeSec: number;
+  midspanDeflectionM: number;
+  torsionalTwistDeg: number;
+  peakCableTensionMn: number;
+  seismicGroundAccelG: number;
+  convoyCentroidRatio: number;
+}
+
+export interface ModalSpectrumBin {
+  frequencyHz: number;
+  uncontrolledPsd: number;
+  activePsd: number;
+  modeLabel: string;
+}
+
+export interface TransientHistoryResponse {
+  durationSec: number;
+  modalFrequenciesHz: number[];
+  peakTransientDeflectionM: number;
+  peakTransientTwistDeg: number;
+  samples: TransientSample[];
+  spectrum: ModalSpectrumBin[];
+}
+
+export interface PretensionCandidate {
+  cablePretensionFactor: number;
+  minFactorOfSafety: number;
+  maxVonMisesMpa: number;
+  peakCableUtilizationPct: number;
+  compositeReserveScore: number;
+  eurocodeCompliant: boolean;
+}
+
+export interface PretensionOptimizationResponse {
+  recommendedPretensionFactor: number;
+  recommendedTmdEnabled: boolean;
+  recommendedTmdMassRatio: number;
+  recommendedCfrpRetrofit: boolean;
+  baselineMinFoS: number;
+  optimizedMinFoS: number;
+  baselineMaxVonMisesMpa: number;
+  optimizedMaxVonMisesMpa: number;
+  peakCableUtilizationPct: number;
+  candidates: PretensionCandidate[];
+}
+
 export const PHYSICS_CONSTANTS = {
   gravityMs2: 9.81,
   airDensityKgM3: 1.225,
@@ -140,6 +232,10 @@ export const PHYSICS_CONSTANTS = {
   nominalTmdMassRatio: 0.025,
   nominalTmdAttenuation: 0.68,
   cableBreakingLoadPerCableKn: 560_000.0,
+  stayCableCount: 24,
+  stayCableUltimateMpa: 1860.0,
+  stayCableAreaM2: 0.048,
+  cableLossDaf: 1.65,
 } as const;
 
 export const DEFAULT_BRIDGE_REQUEST: BridgeAnalysisRequest = {
@@ -155,6 +251,12 @@ export const DEFAULT_BRIDGE_REQUEST: BridgeAnalysisRequest = {
   tmdMassRatio: 0.025,
   steelYieldMpa: 355.0,
   segmentCount: 28,
+  snappedCableIndices: [],
+  pointLoadMassTons: 0.0,
+  pointLoadPositionRatio: 0.5,
+  seismicPgaG: 0.0,
+  cfrpRetrofit: false,
+  cablePretensionFactor: 1.0,
 };
 
 export interface ScenarioPreset {
@@ -164,6 +266,12 @@ export interface ScenarioPreset {
   truckMassTons: number;
   tmdEnabled: boolean;
   tmdMassRatio: number;
+  snappedCableIndices: number[];
+  pointLoadMassTons: number;
+  pointLoadPositionRatio: number;
+  seismicPgaG: number;
+  cfrpRetrofit: boolean;
+  cablePretensionFactor: number;
 }
 
 export const SCENARIO_PRESETS: Record<string, ScenarioPreset> = {
@@ -174,6 +282,12 @@ export const SCENARIO_PRESETS: Record<string, ScenarioPreset> = {
     truckMassTons: 40.0,
     tmdEnabled: false,
     tmdMassRatio: 0.025,
+    snappedCableIndices: [],
+    pointLoadMassTons: 0.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.0,
+    cfrpRetrofit: false,
+    cablePretensionFactor: 1.0,
   },
   tacomaHurricane: {
     id: 'tacomaHurricane',
@@ -182,6 +296,12 @@ export const SCENARIO_PRESETS: Record<string, ScenarioPreset> = {
     truckMassTons: 44.0,
     tmdEnabled: false,
     tmdMassRatio: 0.025,
+    snappedCableIndices: [],
+    pointLoadMassTons: 0.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.0,
+    cfrpRetrofit: false,
+    cablePretensionFactor: 1.0,
   },
   tmdStabilized: {
     id: 'tmdStabilized',
@@ -190,14 +310,54 @@ export const SCENARIO_PRESETS: Record<string, ScenarioPreset> = {
     truckMassTons: 44.0,
     tmdEnabled: true,
     tmdMassRatio: 0.025,
+    snappedCableIndices: [],
+    pointLoadMassTons: 0.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.0,
+    cfrpRetrofit: true,
+    cablePretensionFactor: 1.12,
+  },
+  cableSnapConvoy: {
+    id: 'cableSnapConvoy',
+    windSpeedMs: 28.0,
+    truckConvoyCount: 22,
+    truckMassTons: 48.0,
+    tmdEnabled: false,
+    tmdMassRatio: 0.025,
+    snappedCableIndices: [12],
+    pointLoadMassTons: 120.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.0,
+    cfrpRetrofit: false,
+    cablePretensionFactor: 1.0,
+  },
+  seismicEvent: {
+    id: 'seismicEvent',
+    windSpeedMs: 22.0,
+    truckConvoyCount: 16,
+    truckMassTons: 44.0,
+    tmdEnabled: false,
+    tmdMassRatio: 0.025,
+    snappedCableIndices: [],
+    pointLoadMassTons: 0.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.45,
+    cfrpRetrofit: false,
+    cablePretensionFactor: 1.0,
   },
   cat5Typhoon: {
     id: 'cat5Typhoon',
-    windSpeedMs: 54.0,
+    windSpeedMs: 65.0,
     truckConvoyCount: 36,
     truckMassTons: 55.0,
     tmdEnabled: false,
     tmdMassRatio: 0.035,
+    snappedCableIndices: [],
+    pointLoadMassTons: 0.0,
+    pointLoadPositionRatio: 0.5,
+    seismicPgaG: 0.0,
+    cfrpRetrofit: false,
+    cablePretensionFactor: 1.0,
   },
 };
 
@@ -211,6 +371,13 @@ function classifyState(fos: number, twistDeg: number): StructuralState {
   if (fos < 1.25 || twistDeg >= 8.0) return 'CRITICAL';
   if (fos < 1.65 || twistDeg >= 3.5) return 'WARNING';
   return 'SAFE';
+}
+
+export function getStayCableSpanRatio(cableIndex1Based: number): number {
+  if (cableIndex1Based <= 12) {
+    return 0.04 + (cableIndex1Based - 1) * (0.44 / 11.0);
+  }
+  return 0.52 + (cableIndex1Based - 13) * (0.44 / 11.0);
 }
 
 // Pure synchronous FIPS 180-4 SHA-256 over ASCII/UTF-8 string for bit-for-bit .NET 10 parity
@@ -351,6 +518,28 @@ export function validateBridgeRequest(req: BridgeAnalysisRequest): string[] {
   if (!Number.isInteger(req.segmentCount) || req.segmentCount < 14 || req.segmentCount > 56) {
     errors.push('segmentCount must be an integer between 14 and 56.');
   }
+  if (!Number.isFinite(req.pointLoadMassTons) || req.pointLoadMassTons < 0 || req.pointLoadMassTons > 250) {
+    errors.push('pointLoadMassTons must be between 0 and 250 metric tons.');
+  }
+  if (!Number.isFinite(req.pointLoadPositionRatio) || req.pointLoadPositionRatio < 0.05 || req.pointLoadPositionRatio > 0.95) {
+    errors.push('pointLoadPositionRatio must be between 0.05 and 0.95.');
+  }
+  if (!Number.isFinite(req.seismicPgaG) || req.seismicPgaG < 0 || req.seismicPgaG > 0.6) {
+    errors.push('seismicPgaG must be between 0.0 and 0.60 g.');
+  }
+  if (!Number.isFinite(req.cablePretensionFactor) || req.cablePretensionFactor < 0.75 || req.cablePretensionFactor > 1.35) {
+    errors.push('cablePretensionFactor must be between 0.75 and 1.35.');
+  }
+  if (Array.isArray(req.snappedCableIndices)) {
+    if (req.snappedCableIndices.length > 6) {
+      errors.push('snappedCableIndices cannot exceed 6 simultaneous snapped cables.');
+    }
+    for (const idx of req.snappedCableIndices) {
+      if (!Number.isInteger(idx) || idx < 1 || idx > PHYSICS_CONSTANTS.stayCableCount) {
+        errors.push(`snapped cable index ${idx} must be within 1..${PHYSICS_CONSTANTS.stayCableCount}.`);
+      }
+    }
+  }
   return errors;
 }
 
@@ -362,7 +551,18 @@ export function computeTmdAttenuationFraction(tmdMassRatio: number): number {
 }
 
 export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): BridgeAnalysisResponse {
-  const req: BridgeAnalysisRequest = { ...DEFAULT_BRIDGE_REQUEST, ...input };
+  return analyzeBridgeInternal(input, true);
+}
+
+function analyzeBridgeInternal(
+  input: Partial<BridgeAnalysisRequest>,
+  includeRetrofitComparison: boolean,
+): BridgeAnalysisResponse {
+  const req: BridgeAnalysisRequest = {
+    ...DEFAULT_BRIDGE_REQUEST,
+    ...input,
+    snappedCableIndices: input.snappedCableIndices ? [...input.snappedCableIndices] : [],
+  };
   const validationErrors = validateBridgeRequest(req);
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join(' '));
@@ -376,8 +576,26 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
   const wd = req.deadLoadKnPerM;
   const U = req.windSpeedMs;
   const mu = req.tmdMassRatio;
-  const sy = req.steelYieldMpa;
+  const syBase = req.steelYieldMpa;
   const nSeg = req.segmentCount;
+  const pMassTons = req.pointLoadMassTons;
+  const pPosRatio = req.pointLoadPositionRatio;
+  const seismicG = req.seismicPgaG;
+  const cfrp = req.cfrpRetrofit;
+  const pretension = req.cablePretensionFactor;
+
+  const snappedSet = new Set<number>(req.snappedCableIndices);
+  const snappedCount = snappedSet.size;
+
+  const cfrpFlexMult = cfrp ? 1.18 : 1.0;
+  const cfrpTorsMult = cfrp ? 1.14 : 1.0;
+  const sy = cfrp ? syBase * 1.12 : syBase;
+
+  const pDev = (pretension - 1.12) / 0.12;
+  const camberMomentFactor =
+    Math.abs(pretension - 1.0) < 1e-9
+      ? 1.0
+      : Math.min(1.42, Math.max(0.84, 0.84 + 0.16 * pDev * pDev));
 
   // 1. Distributed vertical & wind loads
   const totalLiveKn = req.truckConvoyCount * req.truckMassTons * C.gravityMs2;
@@ -399,26 +617,35 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
 
   const flangeWidth = 0.85 * B;
   const iy =
-    2.0 * (flangeWidth * C.flangeThicknessM) * Math.pow(D * 0.5, 2.0) +
-    2.0 * ((C.webThicknessM * Math.pow(D, 3.0)) / 12.0);
+    (2.0 * (flangeWidth * C.flangeThicknessM) * Math.pow(D * 0.5, 2.0) +
+      2.0 * ((C.webThicknessM * Math.pow(D, 3.0)) / 12.0)) *
+    cfrpFlexMult;
   const wy = iy / (D * 0.5);
   const wz =
-    2.0 * (D * C.webThicknessM) * (0.425 * B) +
-    (2.0 * C.flangeThicknessM * flangeWidth * flangeWidth) / 6.0;
+    (2.0 * (D * C.webThicknessM) * (0.425 * B) +
+      (2.0 * C.flangeThicknessM * flangeWidth * flangeWidth) / 6.0) *
+    cfrpFlexMult;
 
   const aCell = 0.75 * B * D;
-  const jt = (4.0 * aCell * aCell * C.boxWallThicknessM) / (2.0 * (0.75 * B + D));
-  const wt = 2.0 * aCell * C.boxWallThicknessM;
+  const jt = ((4.0 * aCell * aCell * C.boxWallThicknessM) / (2.0 * (0.75 * B + D))) * cfrpTorsMult;
+  const wt = 2.0 * aCell * C.boxWallThicknessM * cfrpTorsMult;
+
+  const cableLossStiffMult = Math.max(0.72, 1.0 - 0.032 * snappedCount);
 
   // 4. Modal natural frequencies
   const f1 =
     (C.irvineExtensibilityFactor / (2.0 * L)) *
     Math.sqrt(
       hTotal / massTonsPerM + Math.pow(Math.PI / L, 2.0) * ((C.steelElasticModulusKpa * iy) / massTonsPerM),
-    );
+    ) *
+    Math.sqrt(cableLossStiffMult);
   const ft =
     (1.0 / (2.0 * L)) *
-    Math.sqrt((hTotal * Math.pow(B * 0.5, 2.0) + C.steelShearModulusKpa * jt) / polarInertiaTonsM);
+    Math.sqrt((hTotal * Math.pow(B * 0.5, 2.0) + C.steelShearModulusKpa * jt) / polarInertiaTonsM) *
+    Math.sqrt(cableLossStiffMult);
+  const f3 = f1 * 1.84;
+  const f4 = ft * 1.92;
+  const modalFrequenciesHz = [round4(f1), round4(ft), round4(f3), round4(f4)];
 
   // 5. Strouhal vortex shedding & Selberg critical flutter velocity
   const fs = (C.strouhalNumber * U) / D;
@@ -454,7 +681,97 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
   const activeTwistDeg = req.tmdEnabled ? uncontrolledTwistDeg * (1.0 - attenuationFrac) : uncontrolledTwistDeg;
   const appliedAttenuationPct = req.tmdEnabled ? attenuationFrac * 100.0 : 0.0;
 
-  // 7. Normalized convoy envelope
+  // 7. Eurocode 8 Seismic Demand
+  let seismicBaseShearKn = 0.0;
+  let seismicBearingDemandMm = 0.0;
+  if (seismicG > 0.0) {
+    const effSeismicDamping = req.tmdEnabled ? 0.045 : 0.015;
+    const eta = Math.sqrt(10.0 / (5.0 + 100.0 * effSeismicDamping));
+    const t1Sec = 1.0 / Math.max(f1, 0.05);
+    const saSpectrumG = Math.max(
+      0.28 * seismicG * eta,
+      seismicG * 1.15 * 2.5 * eta * ((0.5 * 2.0) / Math.max(t1Sec * t1Sec, 1.0)),
+    );
+    seismicBaseShearKn = wTotal * L * saSpectrumG * 0.42;
+    seismicBearingDemandMm = seismicG * 420.0 * (req.tmdEnabled ? 0.72 : 1.0);
+  }
+
+  // 8. 24-Cable Harp Stay Array (C1..C24) with PTI DC45.1 DAF load redistribution
+  const pForceKn = pMassTons * C.gravityMs2;
+  const pylonHeadH = f * 1.05;
+  const baseCableTensions = new Array<number>(C.stayCableCount);
+  const cableU = new Array<number>(C.stayCableCount);
+  const cableLen = new Array<number>(C.stayCableCount);
+  const cableAngleDeg = new Array<number>(C.stayCableCount);
+
+  for (let k = 1; k <= C.stayCableCount; k++) {
+    const uk = getStayCableSpanRatio(k);
+    cableU[k - 1] = uk;
+    const distFromPylonRatio = k <= 12 ? uk : 1.0 - uk;
+    const horizM = distFromPylonRatio * L;
+    const anchorH = pylonHeadH * (0.46 + 0.54 * (distFromPylonRatio / 0.48));
+    const lenM = Math.sqrt(horizM * horizM + anchorH * anchorH);
+    const angleRad = Math.atan2(anchorH, horizM);
+    cableLen[k - 1] = lenM;
+    cableAngleDeg[k - 1] = angleRad * (180.0 / Math.PI);
+
+    const tribVKn = ((wTotal * L) / C.stayCableCount) * (0.78 + 0.44 * Math.sin(Math.PI * uk));
+    const pointShareKn =
+      pForceKn > 0.0 ? pForceKn * 0.45 * Math.exp(-Math.pow((uk - pPosRatio) / 0.075, 2.0)) : 0.0;
+    const seismicShareKn =
+      seismicBaseShearKn > 0.0 ? 0.022 * seismicBaseShearKn * Math.sin(Math.PI * uk) : 0.0;
+    const windCableKn = 0.25 * wWind * (L / C.stayCableCount) * (1.0 + 0.5 * Math.sin(Math.PI * uk));
+    baseCableTensions[k - 1] =
+      ((0.5 * (tribVKn + pointShareKn) + seismicShareKn + windCableKn) / Math.sin(angleRad)) * pretension;
+  }
+
+  const finalCableTensions = [...baseCableTensions];
+  for (const snapIdx of snappedSet) {
+    const lostT = baseCableTensions[snapIdx - 1];
+    finalCableTensions[snapIdx - 1] = 0.0;
+    for (let delta = -2; delta <= 2; delta++) {
+      if (delta === 0) continue;
+      const neighbor = snapIdx + delta;
+      if (neighbor >= 1 && neighbor <= C.stayCableCount && !snappedSet.has(neighbor)) {
+        const share = Math.abs(delta) === 1 ? 0.38 : 0.14;
+        finalCableTensions[neighbor - 1] += lostT * share * C.cableLossDaf;
+      }
+    }
+  }
+
+  const stayCables: StayCableResult[] = [];
+  let peakCableUtilPct = 0.0;
+  for (let k = 1; k <= C.stayCableCount; k++) {
+    const isSnapped = snappedSet.has(k);
+    const tKn = isSnapped ? 0.0 : finalCableTensions[k - 1];
+    const stressMpa = tKn / (C.stayCableAreaM2 * 1000.0);
+    const utilPct = (stressMpa / C.stayCableUltimateMpa) * 100.0;
+    if (!isSnapped && utilPct > peakCableUtilPct) peakCableUtilPct = utilPct;
+
+    const cState: CableState = isSnapped
+      ? 'SNAPPED'
+      : utilPct >= 58.0
+        ? 'CRITICAL'
+        : utilPct >= 45.0
+          ? 'WARNING'
+          : 'SAFE';
+
+    stayCables.push({
+      index: k,
+      code: `C${k}`,
+      pylon: k <= 12 ? 'NORTH' : 'SOUTH',
+      spanPositionRatio: round4(cableU[k - 1]),
+      lengthM: round4(cableLen[k - 1]),
+      inclinationDeg: round4(cableAngleDeg[k - 1]),
+      tensionKn: round4(tKn),
+      axialStressMpa: round4(stressMpa),
+      utilizationPct: round4(utilPct),
+      snapped: isSnapped,
+      state: cState,
+    });
+  }
+
+  // 9. Normalized convoy envelope
   const dx = L / nSeg;
   const rawConvoy: number[] = [];
   let rawSum = 0.0;
@@ -466,7 +783,7 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
   }
   const meanConvoy = rawSum / nSeg;
 
-  // 8. Segment-by-segment FEA envelope
+  // 10. Segment-by-segment FEA envelope
   const segments: SegmentResult[] = [];
   let maxVonMises = 0.0;
   let minFoS = Number.POSITIVE_INFINITY;
@@ -496,13 +813,42 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
     const twistModeShape = Math.abs(Math.sin(Math.PI * u)) * 0.72 + Math.abs(Math.sin(2.0 * Math.PI * u)) * 0.28;
     const localTwistDeg = activeTwistDeg * twistModeShape;
 
-    const myKnM = (staticMidMomentDead + staticMidMomentLive * cNorm) * parabShape * 1.4;
-    const mzKnM = lateralMidMoment * parabShape;
-    const vyKn = 0.015 * wTotal * L * Math.abs(0.5 - u);
+    let snapMomentKnM = 0.0;
+    let snapDeflM = 0.0;
+    for (const snapIdx of snappedSet) {
+      const uk = cableU[snapIdx - 1];
+      snapMomentKnM +=
+        0.0115 * wTotal * L * (L / C.stayCableCount) * C.cableLossDaf * Math.exp(-Math.pow((u - uk) / 0.085, 2.0));
+      snapDeflM += 0.48 * Math.exp(-Math.pow((u - uk) / 0.09, 2.0));
+    }
+
+    let pointMomentKnM = 0.0;
+    let pointShearKn = 0.0;
+    let pointDeflM = 0.0;
+    if (pForceKn > 0.0) {
+      const infl = u <= pPosRatio ? u * (1.0 - pPosRatio) : pPosRatio * (1.0 - u);
+      pointMomentKnM = pForceKn * L * (0.095 * infl + 0.068 * Math.exp(-Math.pow((u - pPosRatio) / 0.06, 2.0)));
+      pointShearKn = pForceKn * (u <= pPosRatio ? 1.0 - pPosRatio : pPosRatio);
+      pointDeflM =
+        ((pForceKn * L) / (4.0 * hTotal)) *
+        (0.55 * sinMode1 * Math.sin(Math.PI * pPosRatio) + 0.85 * Math.exp(-Math.pow((u - pPosRatio) / 0.075, 2.0)));
+    }
+
+    const seismicLatMomentKnM =
+      seismicBaseShearKn > 0.0 ? 0.082 * seismicBaseShearKn * (L * 0.25) * parabShape : 0.0;
+    const seismicShearKn = seismicBaseShearKn > 0.0 ? 0.28 * seismicBaseShearKn * Math.abs(0.5 - u) : 0.0;
+    const seismicHeaveM = seismicG > 0.0 ? 0.78 * seismicG * sinMode1 * (req.tmdEnabled ? 0.74 : 1.0) : 0.0;
+
+    const myKnM =
+      (staticMidMomentDead + staticMidMomentLive * cNorm) * parabShape * 1.4 * camberMomentFactor +
+      snapMomentKnM +
+      pointMomentKnM;
+    const mzKnM = lateralMidMoment * parabShape + seismicLatMomentKnM;
+    const vyKn = 0.015 * wTotal * L * Math.abs(0.5 - u) + pointShearKn + seismicShearKn;
 
     const torsionShape = 0.55 * Math.abs(Math.sin(Math.PI * u)) + 0.45 * Math.abs(Math.cos(Math.PI * u));
     const tTorsKnM = C.steelShearModulusKpa * jt * (Math.PI / L) * activeTwistRad * 0.55 * torsionShape;
-    const sigmaWarpMpa = 16.5 * localTwistDeg;
+    const sigmaWarpMpa = (16.5 * localTwistDeg) / (cfrp ? 1.1 : 1.0);
 
     const axialStressMpa = myKnM / (wy * 1000.0) + mzKnM / (wz * 1000.0) + sigmaWarpMpa;
     const shearStressMpa = tTorsKnM / (wt * 1000.0) + vyKn / (2.0 * D * C.webThicknessM * 1000.0);
@@ -511,7 +857,7 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
 
     const staticDeflM = ((wLiveEq * L * L) / (8.0 * hTotal)) * 0.65 * sinMode1;
     const aeroHeaveM = 0.065 * activeTwistDeg * sinMode1;
-    const vertDeflM = staticDeflM + aeroHeaveM;
+    const vertDeflM = (staticDeflM + aeroHeaveM) * camberMomentFactor + snapDeflM + pointDeflM + seismicHeaveM;
 
     const segState = classifyState(fos, localTwistDeg);
 
@@ -542,9 +888,12 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
     });
   }
 
-  const overallStatus = classifyState(minFoS, activeTwistDeg);
+  let overallStatus = classifyState(minFoS, activeTwistDeg);
+  if (snappedCount > 0 && overallStatus === 'SAFE' && (minFoS < 1.5 || peakCableUtilPct >= 45.0)) {
+    overallStatus = 'WARNING';
+  }
 
-  // 9. Eurocode & AASHTO Compliance Checks
+  // 11. Eurocode & AASHTO Compliance Checks
   const cableSafeLimitKn = C.cableBreakingLoadPerCableKn / 2.2;
   const flutterMarginRatio = U > 0.01 ? uCritEff / U : 99.0;
   const deflLimitM = L / 400.0;
@@ -633,6 +982,61 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
     nSeg,
   );
 
+  let cfrpStressReductionPct = 0.0;
+  let retrofitComparison: RetrofitDiffSummary = {
+    baselineMaxVonMisesMpa: 0,
+    retrofittedMaxVonMisesMpa: 0,
+    vonMisesDeltaPct: 0,
+    baselineTwistDeg: 0,
+    retrofittedTwistDeg: 0,
+    twistDeltaPct: 0,
+    baselineDeflectionM: 0,
+    retrofittedDeflectionM: 0,
+    deflectionDeltaPct: 0,
+    baselineMinFoS: 0,
+    retrofittedMinFoS: 0,
+    baselineCriticalFlutterMs: 0,
+    retrofittedCriticalFlutterMs: 0,
+  };
+
+  if (includeRetrofitComparison) {
+    const baseline = analyzeBridgeInternal({ ...req, tmdEnabled: false, cfrpRetrofit: false }, false);
+    const retrofitted = analyzeBridgeInternal({ ...req, tmdEnabled: true, cfrpRetrofit: true }, false);
+    if (cfrp) {
+      const withoutCfrp = analyzeBridgeInternal({ ...req, cfrpRetrofit: false }, false);
+      cfrpStressReductionPct =
+        withoutCfrp.maxVonMisesMpa > 1e-6 ? round4((1.0 - maxVonMises / withoutCfrp.maxVonMisesMpa) * 100.0) : 0.0;
+    }
+    retrofitComparison = {
+      baselineMaxVonMisesMpa: baseline.maxVonMisesMpa,
+      retrofittedMaxVonMisesMpa: retrofitted.maxVonMisesMpa,
+      vonMisesDeltaPct:
+        baseline.maxVonMisesMpa > 1e-6
+          ? round4(((retrofitted.maxVonMisesMpa - baseline.maxVonMisesMpa) / baseline.maxVonMisesMpa) * 100.0)
+          : 0.0,
+      baselineTwistDeg: baseline.activeTwistDeg,
+      retrofittedTwistDeg: retrofitted.activeTwistDeg,
+      twistDeltaPct:
+        baseline.activeTwistDeg > 1e-6
+          ? round4(((retrofitted.activeTwistDeg - baseline.activeTwistDeg) / baseline.activeTwistDeg) * 100.0)
+          : 0.0,
+      baselineDeflectionM: baseline.maxVerticalDeflectionM,
+      retrofittedDeflectionM: retrofitted.maxVerticalDeflectionM,
+      deflectionDeltaPct:
+        baseline.maxVerticalDeflectionM > 1e-6
+          ? round4(
+              ((retrofitted.maxVerticalDeflectionM - baseline.maxVerticalDeflectionM) /
+                baseline.maxVerticalDeflectionM) *
+                100.0,
+            )
+          : 0.0,
+      baselineMinFoS: baseline.minFactorOfSafety,
+      retrofittedMinFoS: retrofitted.minFactorOfSafety,
+      baselineCriticalFlutterMs: baseline.effectiveFlutterVelocityMs,
+      retrofittedCriticalFlutterMs: retrofitted.effectiveFlutterVelocityMs,
+    };
+  }
+
   return {
     status: overallStatus,
     horizontalCableTensionKn: hTotalR,
@@ -659,6 +1063,13 @@ export function analyzeBridge(input: Partial<BridgeAnalysisRequest> = {}): Bridg
     deterministicDigest,
     segments,
     complianceChecks,
+    modalFrequenciesHz,
+    stayCables,
+    peakCableUtilizationPct: round4(peakCableUtilPct),
+    seismicBaseShearKn: round4(seismicBaseShearKn),
+    seismicBearingDemandMm: round4(seismicBearingDemandMm),
+    cfrpStressReductionPct: round4(cfrpStressReductionPct),
+    retrofitComparison,
   };
 }
 
@@ -674,14 +1085,14 @@ export function runFlutterSweep(
     throw new Error('stepMs must be between 1 and 10 m/s.');
   }
   const req: BridgeAnalysisRequest = { ...DEFAULT_BRIDGE_REQUEST, ...bridge };
-  const baseUnc = analyzeBridge({ ...req, tmdEnabled: false });
-  const baseTmd = analyzeBridge({ ...req, tmdEnabled: true });
+  const baseUnc = analyzeBridgeInternal({ ...req, tmdEnabled: false }, false);
+  const baseTmd = analyzeBridgeInternal({ ...req, tmdEnabled: true }, false);
 
   const points: FlutterSweepPoint[] = [];
   for (let w = 0; w <= maxWindMs + 1e-9; w += stepMs) {
     const clampedW = Math.min(75.0, round4(w));
-    const unc = analyzeBridge({ ...req, windSpeedMs: clampedW, tmdEnabled: false });
-    const tmd = analyzeBridge({ ...req, windSpeedMs: clampedW, tmdEnabled: true });
+    const unc = analyzeBridgeInternal({ ...req, windSpeedMs: clampedW, tmdEnabled: false }, false);
+    const tmd = analyzeBridgeInternal({ ...req, windSpeedMs: clampedW, tmdEnabled: true }, false);
     const lockIn = Math.abs(unc.strouhalVortexFreqHz - unc.torsionalFlutterFreqHz) / unc.torsionalFlutterFreqHz < 0.18;
 
     points.push({
@@ -706,6 +1117,196 @@ export function runFlutterSweep(
   };
 }
 
+export function runTransientHistory(
+  bridge: Partial<BridgeAnalysisRequest> = {},
+  durationSec = 60.0,
+  sampleCount = 121,
+): TransientHistoryResponse {
+  const req: BridgeAnalysisRequest = { ...DEFAULT_BRIDGE_REQUEST, ...bridge };
+  const errors = validateBridgeRequest(req);
+  if (errors.length > 0) {
+    throw new Error(errors.join(' '));
+  }
+  const dur = Math.min(120.0, Math.max(10.0, durationSec));
+  const count = Math.min(241, Math.max(31, Math.round(sampleCount)));
+
+  const active = analyzeBridgeInternal(req, false);
+  const unc = analyzeBridgeInternal({ ...req, tmdEnabled: false, cfrpRetrofit: false }, false);
+
+  const f1 = active.verticalBendingFreqHz;
+  const ft = active.torsionalFlutterFreqHz;
+  const f3 = active.modalFrequenciesHz[2];
+  const f4 = active.modalFrequenciesHz[3];
+  const fs = active.strouhalVortexFreqHz;
+  const basePeakCableMn = Math.max(...active.stayCables.map((c) => c.tensionKn)) / 1000.0;
+  const hasSnap = req.snappedCableIndices.length > 0;
+
+  const samples: TransientSample[] = [];
+  let peakDefl = 0.0;
+  let peakTwist = 0.0;
+
+  for (let i = 0; i < count; i++) {
+    const t = (dur * i) / (count - 1);
+    const convoyRatio = (t * 0.032) % 1.0;
+    const convoyInfluence = Math.sin(Math.PI * convoyRatio);
+
+    const flutterEnv = req.tmdEnabled
+      ? 0.65 + 0.35 * Math.exp(-t / 16.0)
+      : 0.7 + 0.3 * (1.0 - Math.exp(-t / 14.0));
+    const twistT =
+      active.activeTwistDeg *
+      flutterEnv *
+      (0.82 * Math.sin(2.0 * Math.PI * ft * t) + 0.18 * Math.sin(2.0 * Math.PI * f4 * t + 0.6));
+
+    const seismicPulse =
+      req.seismicPgaG > 0.0
+        ? req.seismicPgaG *
+          Math.exp(-Math.pow((t - 18.0) / 7.5, 2.0)) *
+          (0.68 * Math.sin(2.0 * Math.PI * (f1 * 3.8) * t) + 0.32 * Math.cos(2.0 * Math.PI * (ft * 2.4) * t))
+        : 0.0;
+
+    const snapRing =
+      hasSnap && t >= 12.0
+        ? 0.34 * Math.exp(-(t - 12.0) * 0.18) * Math.sin(2.0 * Math.PI * f1 * 2.2 * (t - 12.0))
+        : 0.0;
+
+    const deflT =
+      active.maxVerticalDeflectionM * (0.62 + 0.24 * convoyInfluence) +
+      0.14 * active.maxVerticalDeflectionM * Math.sin(2.0 * Math.PI * f1 * t) +
+      Math.abs(seismicPulse) * 0.85 +
+      snapRing;
+
+    const cableMnT =
+      basePeakCableMn * (1.0 + 0.06 * convoyInfluence + 0.08 * Math.abs(seismicPulse) + Math.abs(snapRing) * 0.25);
+
+    if (Math.abs(deflT) > peakDefl) peakDefl = Math.abs(deflT);
+    if (Math.abs(twistT) > peakTwist) peakTwist = Math.abs(twistT);
+
+    samples.push({
+      timeSec: round4(t),
+      midspanDeflectionM: round4(deflT),
+      torsionalTwistDeg: round4(twistT),
+      peakCableTensionMn: round4(cableMnT),
+      seismicGroundAccelG: round4(seismicPulse),
+      convoyCentroidRatio: round4(convoyRatio),
+    });
+  }
+
+  const spectrum: ModalSpectrumBin[] = [];
+  const tmdScale = req.tmdEnabled ? 1.0 - computeTmdAttenuationFraction(req.tmdMassRatio) : 1.0;
+  for (let b = 0; b < 32; b++) {
+    const freq = 0.04 + b * 0.04;
+    const p1 = 0.65 * Math.exp(-Math.pow((freq - f1) / 0.032, 2.0));
+    const p2 = (0.45 + 0.55 * (unc.uncontrolledTwistDeg / 28.0)) * Math.exp(-Math.pow((freq - ft) / 0.036, 2.0));
+    const p3 = 0.32 * Math.exp(-Math.pow((freq - f3) / 0.042, 2.0));
+    const p4 = 0.26 * Math.exp(-Math.pow((freq - f4) / 0.045, 2.0));
+    const pS = (req.windSpeedMs > 4.0 ? 0.38 : 0.05) * Math.exp(-Math.pow((freq - Math.min(1.24, fs)) / 0.048, 2.0));
+
+    const uncPsd = p1 + p2 + p3 + p4 + pS;
+    const actPsd =
+      p1 * (req.cfrpRetrofit ? 0.85 : 1.0) +
+      p2 * tmdScale * tmdScale +
+      p3 * 0.88 +
+      p4 * tmdScale +
+      pS * (req.tmdEnabled ? 0.45 : 1.0);
+
+    let modeLabel = '';
+    if (Math.abs(freq - f1) < 0.025) modeLabel = 'f1';
+    else if (Math.abs(freq - ft) < 0.025) modeLabel = 'f2(ft)';
+    else if (Math.abs(freq - f3) < 0.025) modeLabel = 'f3';
+    else if (Math.abs(freq - f4) < 0.025) modeLabel = 'f4';
+    else if (fs <= 1.26 && Math.abs(freq - fs) < 0.025) modeLabel = 'fs';
+
+    spectrum.push({
+      frequencyHz: round4(freq),
+      uncontrolledPsd: round4(uncPsd),
+      activePsd: round4(actPsd),
+      modeLabel,
+    });
+  }
+
+  return {
+    durationSec: round4(dur),
+    modalFrequenciesHz: active.modalFrequenciesHz,
+    peakTransientDeflectionM: round4(peakDefl),
+    peakTransientTwistDeg: round4(peakTwist),
+    samples,
+    spectrum,
+  };
+}
+
+export function optimizeCablePretension(
+  bridge: Partial<BridgeAnalysisRequest> = {},
+  targetMinFoS = 1.5,
+): PretensionOptimizationResponse {
+  const req: BridgeAnalysisRequest = { ...DEFAULT_BRIDGE_REQUEST, ...bridge };
+  const errors = validateBridgeRequest(req);
+  if (errors.length > 0) {
+    throw new Error(errors.join(' '));
+  }
+
+  const targetFoS = Math.min(2.5, Math.max(1.25, targetMinFoS));
+  const baseline = analyzeBridgeInternal(req, false);
+
+  const grid = [0.8, 0.88, 0.96, 1.0, 1.06, 1.1, 1.12, 1.16, 1.22, 1.28];
+  const candidates: PretensionCandidate[] = [];
+
+  const needTmd = baseline.activeTwistDeg > 3.5 || baseline.minFactorOfSafety < targetFoS;
+  const recTmdMu = baseline.uncontrolledTwistDeg > 14.0 ? 0.035 : Math.max(0.025, req.tmdMassRatio);
+  const needCfrp =
+    req.cfrpRetrofit ||
+    req.snappedCableIndices.length > 0 ||
+    req.seismicPgaG >= 0.3 ||
+    req.windSpeedMs >= 52.0;
+
+  let best: PretensionCandidate | null = null;
+  for (const p of grid) {
+    const probe = analyzeBridgeInternal(
+      {
+        ...req,
+        cablePretensionFactor: p,
+        tmdEnabled: needTmd || req.tmdEnabled,
+        tmdMassRatio: recTmdMu,
+        cfrpRetrofit: needCfrp,
+      },
+      false,
+    );
+
+    const deckReserve = probe.minFactorOfSafety / targetFoS;
+    const cableReserve = 45.0 / Math.max(1.0, probe.peakCableUtilizationPct);
+    const score = Math.min(deckReserve, cableReserve) * 0.72 + deckReserve * 0.28;
+    const compliant = probe.minFactorOfSafety >= targetFoS && probe.peakCableUtilizationPct <= 45.0;
+
+    const cand: PretensionCandidate = {
+      cablePretensionFactor: round4(p),
+      minFactorOfSafety: probe.minFactorOfSafety,
+      maxVonMisesMpa: probe.maxVonMisesMpa,
+      peakCableUtilizationPct: probe.peakCableUtilizationPct,
+      compositeReserveScore: round4(score),
+      eurocodeCompliant: compliant,
+    };
+    candidates.push(cand);
+
+    if (!best || cand.compositeReserveScore > best.compositeReserveScore) {
+      best = cand;
+    }
+  }
+
+  const winner = best!;
+  return {
+    recommendedPretensionFactor: winner.cablePretensionFactor,
+    recommendedTmdEnabled: needTmd || req.tmdEnabled,
+    recommendedTmdMassRatio: round4(recTmdMu),
+    recommendedCfrpRetrofit: needCfrp,
+    baselineMinFoS: baseline.minFactorOfSafety,
+    optimizedMinFoS: winner.minFactorOfSafety,
+    baselineMaxVonMisesMpa: baseline.maxVonMisesMpa,
+    optimizedMaxVonMisesMpa: winner.maxVonMisesMpa,
+    peakCableUtilizationPct: winner.peakCableUtilizationPct,
+    candidates,
+  };
+}
+
 export function getDamperCatalog(mainSpanM = 1400.0, windSpeedMs = 44.0): DamperCatalogResponse {
   const clampedSpan = Math.min(2200.0, Math.max(600.0, mainSpanM));
   const clampedWind = Math.min(75.0, Math.max(0.0, windSpeedMs));
@@ -715,7 +1316,7 @@ export function getDamperCatalog(mainSpanM = 1400.0, windSpeedMs = 44.0): Damper
     windSpeedMs: clampedWind,
     tmdEnabled: false,
   };
-  const unc = analyzeBridge(baseReq);
+  const unc = analyzeBridgeInternal(baseReq, false);
 
   const specs = [
     { id: 'tmd-light-10', name: 'Serviceability Trim Pendulum (1.0% Mass Ratio)', mu: 0.01 },
@@ -725,7 +1326,7 @@ export function getDamperCatalog(mainSpanM = 1400.0, windSpeedMs = 44.0): Damper
   ];
 
   const presets: DamperPreset[] = specs.map((spec) => {
-    const res = analyzeBridge({ ...baseReq, tmdEnabled: true, tmdMassRatio: spec.mu });
+    const res = analyzeBridgeInternal({ ...baseReq, tmdEnabled: true, tmdMassRatio: spec.mu }, false);
     return {
       id: spec.id,
       name: spec.name,
@@ -755,7 +1356,7 @@ export function exportEurocodeReport(
   }
   const req: BridgeAnalysisRequest = { ...DEFAULT_BRIDGE_REQUEST, ...bridge };
   const analysis = analyzeBridge(req);
-  const suite = 'EN 1993-2 / EN 1991-1-4 / AASHTO LRFD';
+  const suite = 'EN 1993-2 / EN 1991-1-4 / EN 1998-1 / AASHTO LRFD';
 
   if (format === 'json') {
     const reportDoc = {
@@ -780,8 +1381,15 @@ export function exportEurocodeReport(
         maxVonMisesMpa: analysis.maxVonMisesMpa,
         minFactorOfSafety: analysis.minFactorOfSafety,
         maxVerticalDeflectionM: analysis.maxVerticalDeflectionM,
+        modalFrequenciesHz: analysis.modalFrequenciesHz,
+        peakCableUtilizationPct: analysis.peakCableUtilizationPct,
+        seismicBaseShearKn: analysis.seismicBaseShearKn,
+        seismicBearingDemandMm: analysis.seismicBearingDemandMm,
+        cfrpStressReductionPct: analysis.cfrpStressReductionPct,
       },
+      retrofitComparison: analysis.retrofitComparison,
       complianceChecks: analysis.complianceChecks,
+      stayCables: analysis.stayCables,
       segments: analysis.segments,
     };
     return {

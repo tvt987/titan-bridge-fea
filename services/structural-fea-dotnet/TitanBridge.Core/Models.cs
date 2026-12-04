@@ -22,7 +22,29 @@ public sealed record BridgeAnalysisRequest
     public double TmdMassRatio { get; init; } = 0.025;
     public double SteelYieldMpa { get; init; } = 355.0;
     public int SegmentCount { get; init; } = 28;
+
+    // Wave 11 Multi-Hazard, Stay-Cable & Retrofit Extensions (backward-compatible defaults)
+    public IReadOnlyList<int> SnappedCableIndices { get; init; } = Array.Empty<int>();
+    public double PointLoadMassTons { get; init; } = 0.0;
+    public double PointLoadPositionRatio { get; init; } = 0.50;
+    public double SeismicPgaG { get; init; } = 0.0;
+    public bool CfrpRetrofit { get; init; } = false;
+    public double CablePretensionFactor { get; init; } = 1.0;
 }
+
+public sealed record StayCableResult(
+    int Index,
+    string Code,
+    string Pylon,
+    double SpanPositionRatio,
+    double LengthM,
+    double InclinationDeg,
+    double TensionKn,
+    double AxialStressMpa,
+    double UtilizationPct,
+    bool Snapped,
+    string State
+);
 
 public sealed record SegmentResult(
     int Index,
@@ -54,6 +76,22 @@ public sealed record ComplianceCheck(
     string Status
 );
 
+public sealed record RetrofitDiffSummary(
+    double BaselineMaxVonMisesMpa,
+    double RetrofittedMaxVonMisesMpa,
+    double VonMisesDeltaPct,
+    double BaselineTwistDeg,
+    double RetrofittedTwistDeg,
+    double TwistDeltaPct,
+    double BaselineDeflectionM,
+    double RetrofittedDeflectionM,
+    double DeflectionDeltaPct,
+    double BaselineMinFoS,
+    double RetrofittedMinFoS,
+    double BaselineCriticalFlutterMs,
+    double RetrofittedCriticalFlutterMs
+);
+
 public sealed record BridgeAnalysisResponse(
     string Status,
     double HorizontalCableTensionKn,
@@ -79,7 +117,14 @@ public sealed record BridgeAnalysisResponse(
     double TmdActiveMassTons,
     string DeterministicDigest,
     IReadOnlyList<SegmentResult> Segments,
-    IReadOnlyList<ComplianceCheck> ComplianceChecks
+    IReadOnlyList<ComplianceCheck> ComplianceChecks,
+    IReadOnlyList<double> ModalFrequenciesHz,
+    IReadOnlyList<StayCableResult> StayCables,
+    double PeakCableUtilizationPct,
+    double SeismicBaseShearKn,
+    double SeismicBearingDemandMm,
+    double CfrpStressReductionPct,
+    RetrofitDiffSummary RetrofitComparison
 );
 
 public sealed record FlutterSweepRequest
@@ -141,6 +186,66 @@ public sealed record EurocodeExportResponse(
     string DeterministicDigest,
     string SummaryStatus,
     string Payload
+);
+
+public sealed record TransientHistoryRequest
+{
+    public BridgeAnalysisRequest Bridge { get; init; } = new();
+    public double DurationSec { get; init; } = 60.0;
+    public int SampleCount { get; init; } = 121;
+}
+
+public sealed record TransientSample(
+    double TimeSec,
+    double MidspanDeflectionM,
+    double TorsionalTwistDeg,
+    double PeakCableTensionMn,
+    double SeismicGroundAccelG,
+    double ConvoyCentroidRatio
+);
+
+public sealed record ModalSpectrumBin(
+    double FrequencyHz,
+    double UncontrolledPsd,
+    double ActivePsd,
+    string ModeLabel
+);
+
+public sealed record TransientHistoryResponse(
+    double DurationSec,
+    IReadOnlyList<double> ModalFrequenciesHz,
+    double PeakTransientDeflectionM,
+    double PeakTransientTwistDeg,
+    IReadOnlyList<TransientSample> Samples,
+    IReadOnlyList<ModalSpectrumBin> Spectrum
+);
+
+public sealed record PretensionCandidate(
+    double CablePretensionFactor,
+    double MinFactorOfSafety,
+    double MaxVonMisesMpa,
+    double PeakCableUtilizationPct,
+    double CompositeReserveScore,
+    bool EurocodeCompliant
+);
+
+public sealed record PretensionOptimizationRequest
+{
+    public BridgeAnalysisRequest Bridge { get; init; } = new();
+    public double TargetMinFoS { get; init; } = 1.50;
+}
+
+public sealed record PretensionOptimizationResponse(
+    double RecommendedPretensionFactor,
+    bool RecommendedTmdEnabled,
+    double RecommendedTmdMassRatio,
+    bool RecommendedCfrpRetrofit,
+    double BaselineMinFoS,
+    double OptimizedMinFoS,
+    double BaselineMaxVonMisesMpa,
+    double OptimizedMaxVonMisesMpa,
+    double PeakCableUtilizationPct,
+    IReadOnlyList<PretensionCandidate> Candidates
 );
 
 public sealed record ErrorResponse(

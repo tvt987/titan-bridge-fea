@@ -2,472 +2,517 @@ export type Locale = 'en' | 'vi';
 
 export interface TranslationBundle {
   appCode: string;
+  sheetMeta: string;
   appTitle: string;
   appSubtitle: string;
-  sheetMeta: string;
-  engineBadge: string;
-  tabs: {
-    twin3d: string;
-    stressFea: string;
-    flutterTmd: string;
-    eurocodeExport: string;
-  };
+  engineBadgeTwin: string;
+  engineBadgeLive: string;
   statusLabels: {
     SAFE: string;
     WARNING: string;
     CRITICAL: string;
   };
-  complianceLabels: {
-    PASS: string;
-    WARN: string;
-    FAIL: string;
+  lighting: {
+    golden: string;
+    storm: string;
+    daylight: string;
+    night: string;
   };
-  kpis: {
-    cableTension: string;
-    cableTensionSub: string;
+  fieldModes: {
     vonMises: string;
-    vonMisesSub: string;
-    flutterTwist: string;
-    flutterTwistSub: string;
-    modalFreqs: string;
-    modalFreqsSub: string;
-    factorOfSafety: string;
-    fosSub: string;
+    bendingMoment: string;
+    axialCable: string;
+    retrofitDiff: string;
+    archviz: string;
+    cutawayToggle: string;
   };
-  controls: {
-    panelTitle: string;
-    presetsTitle: string;
-    presetService: string;
-    presetHurricane: string;
-    presetTmdStabilized: string;
-    presetCat5: string;
-    windSpeed: string;
-    truckConvoy: string;
-    mainSpan: string;
-    cableSag: string;
-    steelGrade: string;
-    tmdMassRatio: string;
-    tmdToggleTitle: string;
-    tmdEngaged: string;
-    tmdDisengaged: string;
-    tmdEngageAction: string;
-    tmdDisengageAction: string;
-    tmdAttenuationNote: string;
+  tree: {
+    title: string;
+    collapse: string;
+    expand: string;
+    clickToolLabel: string;
+    toolInspect: string;
+    toolSnapCable: string;
+    toolDropConvoy: string;
+    toolMeasure: string;
+    northPylon: string;
+    southPylon: string;
+    mainSpanDeck: string;
+    stayCables: string;
+    tmdAssembly: string;
+    seismicBearings: string;
+    snapAction: string;
+    repairAction: string;
+    snappedBadge: string;
   };
   viewport: {
+    loading3d: string;
+    camFjordSpan: string;
+    camPylonCrown: string;
+    camDeckRoadway: string;
+    camBoxCutaway: string;
+    camShipChannel: string;
+    resetView: string;
+    pauseMotion: string;
+    resumeMotion: string;
+    clearRuler: string;
+    legendLow: string;
+    legendYieldWarn: string;
+    legendYieldMax: string;
+    hintInspect: string;
+    hintSnap: string;
+    hintConvoy: string;
+    hintMeasure: string;
+    webglFallbackTitle: string;
+    webglFallbackNote: string;
+  };
+  kpis: {
+    vonMises: string;
+    flutterTwist: string;
+    deflection: string;
+    factorOfSafety: string;
+    cableTension: string;
+    modalFreqs: string;
+  };
+  drawer: {
+    title: string;
+    modStress: string;
+    modFaults: string;
+    modRetrofit: string;
+    modDiagrams: string;
+    modOptimizer: string;
+    modExport: string;
+    cutawayHeading: string;
+    cutawayEnable: string;
+    cutawayDisable: string;
+    cutawayStation: string;
+    windRibbons: string;
+    geometryHeading: string;
+    mainSpan: string;
+    cableSag: string;
+    deckDepth: string;
+    steelGrade: string;
+    hazardsHeading: string;
+    injectSnapC12: string;
+    injectConvoy120t: string;
+    injectSeismic045g: string;
+    injectTyphoon65ms: string;
+    clearAllFaults: string;
+    windSpeed: string;
+    seismicPga: string;
+    pointLoadMass: string;
+    pointLoadPos: string;
+    truckConvoy: string;
+    presetsHeading: string;
+    presetService: string;
+    presetHurricane: string;
+    presetTmdCfrp: string;
+    presetSnapConvoy: string;
+    presetSeismic: string;
+    presetCat5: string;
+    retrofitHeading: string;
+    tmdToggle: string;
+    tmdEngaged: string;
+    tmdStandby: string;
+    tmdMassRatio: string;
+    cfrpToggle: string;
+    cfrpActive: string;
+    cfrpOff: string;
+    abDiffHeading: string;
+    abBaseline: string;
+    abRetrofitted: string;
+    abDelta: string;
+    momentShearHeading: string;
+    fftHeading: string;
+    flutterSweepHeading: string;
+    eurocodeHeading: string;
+    optimizerHeading: string;
+    runOptimizer: string;
+    applyOptimal: string;
+    pretensionSlider: string;
+    exportHeading: string;
+    openPrintDossier: string;
+    downloadJson: string;
+    downloadCsv: string;
+    digestLabel: string;
+    apiModeLabel: string;
+    probeLiveApi: string;
+  };
+  transient: {
+    title: string;
+    play: string;
+    pause: string;
+    deflectionLabel: string;
+    twistLabel: string;
+    cableLabel: string;
+    seismicLabel: string;
+  };
+  report: {
     title: string;
     subtitle: string;
-    camSpan: string;
-    camTower: string;
-    camDeckTwist: string;
-    legendSafe: string;
-    legendWarn: string;
-    legendCrit: string;
-    windVectorLabel: string;
-    tmdCounterPhase: string;
-    loading3d: string;
-    fallbackBanner: string;
-    motionPause: string;
-    motionResume: string;
+    printPdf: string;
+    close: string;
+    summarySection: string;
+    complianceSection: string;
+    retrofitSection: string;
+    cableSection: string;
+    segmentSection: string;
   };
-  stressTab: {
-    envelopeTitle: string;
-    envelopeSub: string;
-    hangerTitle: string;
-    hangerSub: string;
-    momentSeries: string;
-    vonMisesSeries: string;
-    yieldLine: string;
-    hangerSeries: string;
-    cableProfileSeries: string;
-    tableTitle: string;
-    colSeg: string;
-    colPos: string;
-    colHanger: string;
-    colMoment: string;
-    colVonMises: string;
-    colFos: string;
-    colTwist: string;
-    colState: string;
-    cableGeometryTitle: string;
-    towerCompression: string;
-    saddleSlope: string;
-    maxCableTension: string;
-    totalHangerLoad: string;
-    maxDeflection: string;
-  };
-  flutterTab: {
-    sweepTitle: string;
-    sweepSub: string;
-    uncontrolledCurve: string;
-    tmdCurve: string;
-    critFlutterLine: string;
-    tmdCritLine: string;
-    vortexLockInZone: string;
-    currentWindMarker: string;
-    strouhalTitle: string;
-    strouhalSub: string;
-    strouhalFreq: string;
-    verticalMode: string;
-    torsionalMode: string;
-    lockInSpeed: string;
-    damperMatrixTitle: string;
-    damperMatrixSub: string;
-    colPreset: string;
-    colMassRatio: string;
-    colTunedFreq: string;
-    colOptDamping: string;
-    colActiveMass: string;
-    colAttenuation: string;
-    colTwist: string;
-    colFos: string;
-    applyPreset: string;
-    activeLabel: string;
-  };
-  exportTab: {
-    matrixTitle: string;
-    matrixSub: string;
-    colCode: string;
-    colStandard: string;
-    colCheck: string;
-    colMeasured: string;
-    colLimit: string;
-    colResult: string;
-    exportTitle: string;
-    exportSub: string;
-    formatJson: string;
-    formatCsv: string;
-    downloadBtn: string;
-    copyBtn: string;
-    copiedBtn: string;
-    digestLabel: string;
-    apiHintTitle: string;
-    apiHintBody: string;
-  };
-  footer: string;
   shortcuts: {
     triggerLabel: string;
     title: string;
     closeLabel: string;
-    tabsDesc: string;
+    modulesDesc: string;
     spaceDesc: string;
     resetDesc: string;
+    cutawayDesc: string;
     langDesc: string;
     helpDesc: string;
   };
+  footer: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
   en: {
-    appCode: 'DWG-TB-3000 // REV 3.0',
+    appCode: 'TITAN-FJORD-40',
+    sheetMeta: 'EN 1993-2 / EN 1991-1-4 / EN 1998-1 / AASHTO LRFD',
     appTitle: 'Titan Bridge FEA',
-    appSubtitle: '3D Suspension Bridge Structural FEA, Tacoma Wind-Flutter Resonance & Tuned Mass Damper Twin',
-    sheetMeta: 'EN 1993-2 / EN 1991-1-4 / AASHTO LRFD',
-    engineBadge: '.NET 10 + TS 1:1 FEA ENGINE',
-    tabs: {
-      twin3d: '01 3D Suspension Twin',
-      stressFea: '02 Stress & Bending FEA',
-      flutterTmd: '03 Wind Flutter & TMD',
-      eurocodeExport: '04 Eurocode & Export',
-    },
+    appSubtitle: 'Nordic Fjord Cable-Stayed Structural Digital Twin',
+    engineBadgeTwin: 'DETERMINISTIC TWIN',
+    engineBadgeLive: 'LIVE .NET 10 API',
     statusLabels: {
       SAFE: 'STRUCTURALLY SAFE',
-      WARNING: 'YIELD / FLUTTER WARN',
-      CRITICAL: 'FLUTTER FRACTURE ALERT',
+      WARNING: 'YIELD WARNING',
+      CRITICAL: 'FRACTURE ALERT',
     },
-    complianceLabels: {
-      PASS: 'PASS',
-      WARN: 'WARN',
-      FAIL: 'FAIL',
+    lighting: {
+      golden: 'Golden 17:15',
+      storm: 'Storm',
+      daylight: 'Daylight',
+      night: 'Night 20:30',
     },
-    kpis: {
-      cableTension: 'Main Cable Tension H',
-      cableTensionSub: 'Parabolic H = wL^2 / 8f',
-      vonMises: 'Peak Von Mises Stress',
-      vonMisesSub: 'Deck steel yield limit',
-      flutterTwist: 'Peak Torsional Twist',
-      flutterTwistSub: 'Tacoma flutter envelope',
-      modalFreqs: 'Modal Frequencies f1 / ft',
-      modalFreqsSub: 'Strouhal shedding fs',
-      factorOfSafety: 'Min Factor of Safety',
-      fosSub: 'Target ULS FoS >= 1.50',
+    fieldModes: {
+      vonMises: 'Von Mises',
+      bendingMoment: 'Moment M(x)',
+      axialCable: 'Cable Axial',
+      retrofitDiff: 'A/B Diff',
+      archviz: 'ArchViz',
+      cutawayToggle: 'Section Cutaway',
     },
-    controls: {
-      panelTitle: 'Structural & Aerodynamic Controls',
-      presetsTitle: 'Load Case Presets',
-      presetService: 'Calm Service',
-      presetHurricane: '44 m/s Hurricane',
-      presetTmdStabilized: 'Hurricane + TMD',
-      presetCat5: 'Cat-5 Typhoon',
-      windSpeed: 'Crosswind Velocity U (m/s)',
-      truckConvoy: 'Live Heavy Convoy (Trucks)',
-      mainSpan: 'Main Span Length L (m)',
-      cableSag: 'Parabolic Cable Sag f (m)',
-      steelGrade: 'Deck Steel Grade (MPa)',
-      tmdMassRatio: 'TMD Mass Ratio mu (%)',
-      tmdToggleTitle: 'Tuned Mass Damper (Den Hartog)',
-      tmdEngaged: 'TMD ENGAGED',
-      tmdDisengaged: 'TMD STANDBY',
-      tmdEngageAction: 'Engage TMD (-68% Twist)',
-      tmdDisengageAction: 'Disengage TMD (Raw Flutter)',
-      tmdAttenuationNote: 'Counter-phase internal pendulum blocks attenuate torsional flutter by -68.0% at nominal 2.5% mass ratio.',
+    tree: {
+      title: 'Structural Tree',
+      collapse: 'Collapse tree',
+      expand: 'Expand tree',
+      clickToolLabel: '3D Click Mode',
+      toolInspect: 'Inspect',
+      toolSnapCable: 'Snap Cable',
+      toolDropConvoy: '120t Convoy',
+      toolMeasure: 'Ruler',
+      northPylon: 'North Pylon',
+      southPylon: 'South Pylon',
+      mainSpanDeck: 'Box-Girder Deck',
+      stayCables: 'Stay Cables (C1-C24)',
+      tmdAssembly: 'Tuned Damper',
+      seismicBearings: 'Seismic LRB',
+      snapAction: 'Snap',
+      repairAction: 'Repair',
+      snappedBadge: 'SNAPPED',
     },
     viewport: {
-      title: 'Interactive 3D Suspension Bridge Structural Twin',
-      subtitle: 'Real-time Von Mises deck stress colormap, torsional flutter kinematics & TMD counter-oscillation',
-      camSpan: 'SPAN',
-      camTower: 'TOWER',
-      camDeckTwist: 'DECK-TWIST',
-      legendSafe: 'SAFE (<180 MPa)',
-      legendWarn: 'YIELD WARN (180-280)',
-      legendCrit: 'FRACTURE (>280 MPa)',
-      windVectorLabel: 'CROSSWIND',
-      tmdCounterPhase: 'TMD COUNTER-PHASE ACTIVE',
-      loading3d: 'Initializing WebGL Structural Twin...',
-      fallbackBanner: '2D Blueprint Engineering Fallback (WebGL context unavailable)',
-      motionPause: 'PAUSE',
-      motionResume: 'PLAY',
+      loading3d: 'Initializing Nordic Fjord 3D WebGL2 Engine...',
+      camFjordSpan: 'Fjord Span',
+      camPylonCrown: 'Pylon Crown',
+      camDeckRoadway: 'Roadway',
+      camBoxCutaway: 'Box Cutaway',
+      camShipChannel: 'Ship Channel',
+      resetView: 'Reset',
+      pauseMotion: 'Pause',
+      resumeMotion: 'Resume',
+      clearRuler: 'Clear Ruler',
+      legendLow: '0 MPa',
+      legendYieldWarn: '80% fy',
+      legendYieldMax: 'Yield fy',
+      hintInspect: 'Click bridge assemblies to inspect telemetry',
+      hintSnap: 'Click any stay cable C1-C24 to snap or repair',
+      hintConvoy: 'Click deck span to drop 120t super-heavy convoy',
+      hintMeasure: 'Click two points on bridge to measure span distance',
+      webglFallbackTitle: 'Nordic Fjord Elevation Fallback',
+      webglFallbackNote: 'WebGL2 unavailable; analytical FEA solver remains live.',
     },
-    stressTab: {
-      envelopeTitle: 'Bending Moment & Von Mises Stress Envelope (0..Span)',
-      envelopeSub: 'Melan deflection theory girder bending combined with lateral wind and torsional warping stress',
-      hangerTitle: 'Suspender Hanger Load Distribution & Parabolic Cable Elevation',
-      hangerSub: 'Exact vertical weight conservation across hangers with mid-span truck convoy concentration',
-      momentSeries: 'Bending Moment M(x) [MN-m]',
-      vonMisesSeries: 'Von Mises Stress [MPa]',
-      yieldLine: 'Steel Yield Limit',
-      hangerSeries: 'Hanger Pair Load [kN]',
-      cableProfileSeries: 'Cable Elevation [m]',
-      tableTitle: 'Discretized Deck Segment FEA Matrix',
-      colSeg: 'SEG',
-      colPos: 'x (m)',
-      colHanger: 'Hanger (kN)',
-      colMoment: 'My (MN-m)',
-      colVonMises: 'Von Mises (MPa)',
-      colFos: 'FoS',
-      colTwist: 'Twist (deg)',
-      colState: 'State',
-      cableGeometryTitle: 'Parabolic Main Cable & Tower Equilibrium',
-      towerCompression: 'Tower Axial Compression',
-      saddleSlope: 'Tower Saddle Angle',
-      maxCableTension: 'Max Cable Tension (per cable)',
-      totalHangerLoad: 'Total Conserved Hanger Load',
-      maxDeflection: 'Max Mid-Span Vertical Deflection',
+    kpis: {
+      vonMises: 'Peak Von Mises',
+      flutterTwist: 'Flutter Twist',
+      deflection: 'Midspan Defl',
+      factorOfSafety: 'Min Reserve FoS',
+      cableTension: 'Cable Tension H',
+      modalFreqs: 'Modes f1 / ft',
     },
-    flutterTab: {
-      sweepTitle: 'Tacoma Flutter Amplitude vs Crosswind Velocity (Uncontrolled vs TMD)',
-      sweepSub: 'Selberg critical flutter threshold shift and -68% Den Hartog peak torsional attenuation',
-      uncontrolledCurve: 'Uncontrolled Deck Twist (deg)',
-      tmdCurve: 'TMD-Stabilized Twist (deg)',
-      critFlutterLine: 'Uncontrolled U_crit',
-      tmdCritLine: 'TMD U_crit (+24%)',
-      vortexLockInZone: 'Strouhal Lock-In Band',
-      currentWindMarker: 'Active Wind U',
-      strouhalTitle: 'Modal Frequency & Strouhal Vortex-Shedding Telemetry',
-      strouhalSub: 'fs = St * U / D (St = 0.12) compared against fundamental vertical f1 and torsional ft modes',
-      strouhalFreq: 'Strouhal Shedding fs',
-      verticalMode: 'Vertical Bending f1',
-      torsionalMode: 'Torsional Flutter ft',
-      lockInSpeed: 'Torsional Lock-In Velocity',
-      damperMatrixTitle: 'Den Hartog Tuned Mass Damper Calibration Matrix',
-      damperMatrixSub: 'Compare mass ratios against optimal frequency ratio alpha = 1/(1+mu) and damping zeta_opt',
-      colPreset: 'TMD Configuration',
-      colMassRatio: 'Mass Ratio',
-      colTunedFreq: 'Tuned f_tmd',
-      colOptDamping: 'Opt Damping',
-      colActiveMass: 'Active Mass',
-      colAttenuation: 'Attenuation',
-      colTwist: 'Result Twist',
-      colFos: 'Min FoS',
-      applyPreset: 'Apply',
-      activeLabel: 'ACTIVE',
+    drawer: {
+      title: 'FEA Solver & Compliance',
+      modStress: 'Stress',
+      modFaults: 'Faults',
+      modRetrofit: 'A/B Diff',
+      modDiagrams: 'Diagrams',
+      modOptimizer: 'Optimize',
+      modExport: 'Export',
+      cutawayHeading: 'Box-Girder Section Cutaway',
+      cutawayEnable: 'Open Box-Girder Cutaway',
+      cutawayDisable: 'Close Cutaway Shell',
+      cutawayStation: 'Cutaway Station x/L',
+      windRibbons: 'CFD Vortex Ribbons',
+      geometryHeading: 'Deck & Span Geometry',
+      mainSpan: 'Main Span L',
+      cableSag: 'Pylon/Cable Geometry f',
+      deckDepth: 'Box-Girder Depth D',
+      steelGrade: 'Orthotropic Steel Grade',
+      hazardsHeading: 'Direct Hazard & Fault Injector',
+      injectSnapC12: 'Snap Cable C12 (DAF 1.65)',
+      injectConvoy120t: 'Drop 120t Convoy @ Midspan',
+      injectSeismic045g: 'Trigger 0.45g Earthquake',
+      injectTyphoon65ms: '65 m/s Vortex Typhoon',
+      clearAllFaults: 'Clear All Faults',
+      windSpeed: 'Crosswind Velocity U',
+      seismicPga: 'Seismic Ground PGA',
+      pointLoadMass: 'Heavy Convoy Point Load',
+      pointLoadPos: 'Convoy Span Position x/L',
+      truckConvoy: 'Live Freight Convoy',
+      presetsHeading: 'Multi-Hazard Load Scenarios',
+      presetService: 'Nordic Service',
+      presetHurricane: '44 m/s Flutter',
+      presetTmdCfrp: 'TMD + CFRP Safe',
+      presetSnapConvoy: 'C12 Snap + 120t',
+      presetSeismic: '0.45g Seismic',
+      presetCat5: '65 m/s Cat-5',
+      retrofitHeading: 'Active Retrofit Controls',
+      tmdToggle: 'Den Hartog Tuned Mass Damper',
+      tmdEngaged: 'ENGAGED',
+      tmdStandby: 'STANDBY',
+      tmdMassRatio: 'TMD Mass Ratio mu',
+      cfrpToggle: 'CFRP Carbon Soffit Laminate',
+      cfrpActive: 'BONDED',
+      cfrpOff: 'UNRETROFITTED',
+      abDiffHeading: 'A/B Unretrofitted vs TMD + CFRP Diff',
+      abBaseline: 'Baseline',
+      abRetrofitted: 'TMD+CFRP',
+      abDelta: 'Delta',
+      momentShearHeading: 'Bending Moment M(x) & Shear V(x)',
+      fftHeading: '4-Mode FFT Modal Spectrum (f1..f4)',
+      flutterSweepHeading: 'Wind-Speed Flutter Sweep (0-68 m/s)',
+      eurocodeHeading: 'Eurocode 3 / AASHTO LRFD Matrix',
+      optimizerHeading: 'Stay Cable Pre-Tension Optimizer',
+      runOptimizer: 'Run Reserve-Factor Optimizer',
+      applyOptimal: 'Apply Optimal Pre-Tension & Retrofit',
+      pretensionSlider: 'Stay Pre-Tension Factor',
+      exportHeading: 'Production Engineering Deliverables',
+      openPrintDossier: 'A4 Eurocode Inspection Report (PDF)',
+      downloadJson: 'Export FEA Mesh & Nodes (.json)',
+      downloadCsv: 'Export Segment Stress Table (.csv)',
+      digestLabel: 'SHA-256 Parity Digest',
+      apiModeLabel: 'Solver Transport',
+      probeLiveApi: 'Probe .NET 10 API',
     },
-    exportTab: {
-      matrixTitle: 'Eurocode EN 1993-2 / EN 1991-1-4 & AASHTO LRFD Compliance Matrix',
-      matrixSub: 'Automated Ultimate Limit State (ULS) and Serviceability Limit State (SLS) structural audit',
-      colCode: 'Check ID',
-      colStandard: 'Clause',
-      colCheck: 'Structural Criterion',
-      colMeasured: 'Measured',
-      colLimit: 'Design Limit',
-      colResult: 'Verdict',
-      exportTitle: 'Deterministic Engineering Report Exporter',
-      exportSub: 'Export byte-identical JSON compliance dossier or segment CSV table with SHA-256 verification digest',
-      formatJson: 'Eurocode JSON',
-      formatCsv: 'Segment CSV',
-      downloadBtn: 'Download Report',
-      copyBtn: 'Copy Payload',
-      copiedBtn: 'Copied',
-      digestLabel: 'SHA-256 Telemetry Digest',
-      apiHintTitle: '.NET 10 Minimal API Twin Endpoints',
-      apiHintBody: 'Browser FEA math runs 1:1 with services/structural-fea-dotnet (POST /api/v1/analyze-bridge, /flutter-sweep, /export-eurocode, GET /dampers, /health).',
+    transient: {
+      title: 'Time-History (0-60s)',
+      play: 'Play',
+      pause: 'Pause',
+      deflectionLabel: 'Defl d(t)',
+      twistLabel: 'Twist th(t)',
+      cableLabel: 'Stay T(t)',
+      seismicLabel: 'PGA ag(t)',
     },
-    footer: 'TITAN BRIDGE FEA v3.0 // STRUCTURAL BLUEPRINT DAYLIGHT // DETERMINISTIC .NET 10 + THREE.JS DIGITAL TWIN',
+    report: {
+      title: 'Eurocode Structural Inspection Dossier',
+      subtitle: 'Titan Bridge FEA v4.0 — Nordic Fjord Cable-Stayed Crossing',
+      printPdf: 'Print / Save A4 PDF',
+      close: 'Close',
+      summarySection: '1. Structural Equilibrium & Modal Summary',
+      complianceSection: '2. Eurocode 3 / EN 1991-1-4 / AASHTO LRFD Compliance',
+      retrofitSection: '3. A/B Unretrofitted vs TMD + CFRP Retrofit Delta',
+      cableSection: '4. Critical Stay Cable Tension Audit (C1-C24)',
+      segmentSection: '5. Box-Girder Segment Von Mises & Moment Envelope',
+    },
     shortcuts: {
-      triggerLabel: 'KEYS ?',
-      title: 'BLUEPRINT STUDIO KEYBOARD SHORTCUTS',
-      closeLabel: 'ESC',
-      tabsDesc: 'Switch FEA engineering workspaces (1-4)',
-      spaceDesc: 'Play / Pause 3D bridge flutter motion',
-      resetDesc: 'Smooth reset 3D span camera',
-      langDesc: 'Toggle EN / VI language',
-      helpDesc: 'Toggle shortcut legend',
+      triggerLabel: 'Keys',
+      title: 'CAE Keyboard Shortcuts',
+      closeLabel: 'Close',
+      modulesDesc: 'Switch right solver modules',
+      spaceDesc: 'Pause / resume 3D & transient playback',
+      resetDesc: 'Reset camera to Nordic Fjord span',
+      cutawayDesc: 'Toggle 3D box-girder section cutaway',
+      langDesc: 'Toggle EN / VI interface',
+      helpDesc: 'Open / close keyboard guide',
     },
+    footer: 'TITAN BRIDGE FEA v4.0 | .NET 10 + TS IEEE-754 PARITY | ZERO-ERROR STATIC + LIVE TWIN',
   },
   vi: {
-    appCode: 'BV-TB-3000 // PHIÊN BẢN 3.0',
+    appCode: 'TITAN-FJORD-40',
+    sheetMeta: 'EN 1993-2 / EN 1991-1-4 / EN 1998-1 / AASHTO LRFD',
     appTitle: 'Titan Bridge FEA',
-    appSubtitle: 'Mô Phỏng 3D Phân Tích Phần Tử Hữu Hạn Cầu Treo Dây Võng, Cộng Hưởng Gió Tacoma & Bộ Giảm Chấn TMD',
-    sheetMeta: 'EN 1993-2 / EN 1991-1-4 / AASHTO LRFD',
-    engineBadge: 'BỘ GIẢI FEA 1:1 .NET 10 + TS',
-    tabs: {
-      twin3d: '01 Bản Sao 3D Cầu Treo',
-      stressFea: '02 Ứng Suất & Mô-men Uốn',
-      flutterTmd: '03 Xoắn Gió Flutter & TMD',
-      eurocodeExport: '04 Tiêu Chuẩn Eurocode & Xuất',
-    },
+    appSubtitle: 'Bản Sao Số Kết Cấu Cầu Dây Văng Vịnh Fjord Bắc Âu',
+    engineBadgeTwin: 'TWIN ĐỊNH LƯỢNG',
+    engineBadgeLive: 'API .NET 10 TRỰC TIẾP',
     statusLabels: {
-      SAFE: 'KẾT CẤU AN TOÀN',
-      WARNING: 'CẢNH BÁO CHẢY / XOẮN',
-      CRITICAL: 'NGUY HIỂM CỘNG HƯỞNG',
+      SAFE: 'AN TOÀN KẾT CẤU',
+      WARNING: 'CẢNH BÁO CHẢY DẺO',
+      CRITICAL: 'NGUY CƠ PHÁ HỦY',
     },
-    complianceLabels: {
-      PASS: 'ĐẠT',
-      WARN: 'CẢNH BÁO',
-      FAIL: 'KHÔNG ĐẠT',
+    lighting: {
+      golden: 'Hoàng Hôn 17:15',
+      storm: 'Bão Tố',
+      daylight: 'Ban Ngày',
+      night: 'Đêm 20:30',
     },
-    kpis: {
-      cableTension: 'Lực Căng Cáp Chính H',
-      cableTensionSub: 'Parabol H = wL^2 / 8f',
-      vonMises: 'Ứng Suất Von Mises Cực Đại',
-      vonMisesSub: 'Giới hạn chảy thép dầm',
-      flutterTwist: 'Góc Xoắn Dầm Cực Đại',
-      flutterTwistSub: 'Biên độ rung xoắn Tacoma',
-      modalFreqs: 'Tần Số Riêng f1 / ft',
-      modalFreqsSub: 'Tần số xoáy Strouhal fs',
-      factorOfSafety: 'Hệ Số An Toàn Tối Thiểu',
-      fosSub: 'Mục tiêu ULS FoS >= 1.50',
+    fieldModes: {
+      vonMises: 'Von Mises',
+      bendingMoment: 'Mô-men M(x)',
+      axialCable: 'Lực Cáp',
+      retrofitDiff: 'So Sánh A/B',
+      archviz: 'Kiến Trúc',
+      cutawayToggle: 'Mặt Cắt Dầm Hộp',
     },
-    controls: {
-      panelTitle: 'Thông Số Kết Cấu & Khí Động Học',
-      presetsTitle: 'Kịch Bản Tải Trọng Nhanh',
-      presetService: 'Khai Thác Êm',
-      presetHurricane: 'Bão 44 m/s',
-      presetTmdStabilized: 'Bão + Bật TMD',
-      presetCat5: 'Siêu Bão Cấp 5',
-      windSpeed: 'Vận Tốc Gió Ngang U (m/s)',
-      truckConvoy: 'Đoàn Xe Tải Nặng (Chiếc)',
-      mainSpan: 'Chiều Dài Nhịp Chính L (m)',
-      cableSag: 'Độ Võng Cáp Parabol f (m)',
-      steelGrade: 'Mác Thép Dầm Hộp (MPa)',
-      tmdMassRatio: 'Tỉ Lệ Khối Lượng TMD mu (%)',
-      tmdToggleTitle: 'Bộ Giảm Chấn Khối Lượng TMD (Den Hartog)',
-      tmdEngaged: 'ĐANG BẬT TMD',
-      tmdDisengaged: 'TMD CHỜ',
-      tmdEngageAction: 'Kích Hoạt TMD (Giảm 68% Xoắn)',
-      tmdDisengageAction: 'Tắt TMD (Rung Xoắn Tự Do)',
-      tmdAttenuationNote: 'Khối con lắc TMD dao động ngược pha trong dầm hộp giúp triệt tiêu -68.0% góc xoắn đỉnh tại tỉ lệ 2.5%.',
+    tree: {
+      title: 'Cây Kết Cấu 3D',
+      collapse: 'Thu gọn cây',
+      expand: 'Mở rộng cây',
+      clickToolLabel: 'Thao Tác Click 3D',
+      toolInspect: 'Kiểm Tra',
+      toolSnapCable: 'Đứt Cáp',
+      toolDropConvoy: 'Đoàn 120t',
+      toolMeasure: 'Đo Khoảng',
+      northPylon: 'Tháp Bắc',
+      southPylon: 'Tháp Nam',
+      mainSpanDeck: 'Dầm Hộp Chính',
+      stayCables: 'Cáp Văng (C1-C24)',
+      tmdAssembly: 'Giảm Chấn TMD',
+      seismicBearings: 'Gối LRB',
+      snapAction: 'Cắt Đứt',
+      repairAction: 'Khôi Phục',
+      snappedBadge: 'ĐÃ ĐỨT',
     },
     viewport: {
-      title: 'Bản Sao Số 3D Kết Cấu Cầu Treo Dây Võng',
-      subtitle: 'Bản đồ màu ứng suất Von Mises thời gian thực, động học xoắn gió & con lắc đối pha TMD',
-      camSpan: 'TOÀN NHỊP',
-      camTower: 'THÁP TRỤ',
-      camDeckTwist: 'XOẮN DẦM',
-      legendSafe: 'AN TOÀN (<180 MPa)',
-      legendWarn: 'CẢNH BÁO (180-280)',
-      legendCrit: 'NGUY HIỂM (>280 MPa)',
-      windVectorLabel: 'GIÓ NGANG',
-      tmdCounterPhase: 'TMD ĐỐI PHA ĐANG HOẠT ĐỘNG',
-      loading3d: 'Đang khởi tạo khung cảnh 3D WebGL...',
-      fallbackBanner: 'Chế độ bản vẽ kỹ thuật 2D dự phòng (Không có WebGL)',
-      motionPause: 'TẠM DỪNG',
-      motionResume: 'CHẠY',
+      loading3d: 'Đang khởi tạo mô hình 3D WebGL2 Vịnh Fjord...',
+      camFjordSpan: 'Toàn Nhịp',
+      camPylonCrown: 'Đỉnh Tháp',
+      camDeckRoadway: 'Mặt Đường',
+      camBoxCutaway: 'Cắt Dầm Hộp',
+      camShipChannel: 'Luồng Tàu',
+      resetView: 'Đặt Lại',
+      pauseMotion: 'Tạm Dừng',
+      resumeMotion: 'Tiếp Tục',
+      clearRuler: 'Xóa Thước',
+      legendLow: '0 MPa',
+      legendYieldWarn: '80% fy',
+      legendYieldMax: 'Giới hạn fy',
+      hintInspect: 'Nhấn vào bộ phận cầu để xem thông số ứng suất',
+      hintSnap: 'Nhấn vào dây cáp C1-C24 để mô phỏng đứt hoặc nối lại',
+      hintConvoy: 'Nhấn lên mặt cầu để thả đoàn siêu trọng 120 tấn',
+      hintMeasure: 'Nhấn 2 điểm trên cầu để đo khoảng cách thực',
+      webglFallbackTitle: 'Mặt Đứng Cầu Vịnh Fjord Dự Phòng',
+      webglFallbackNote: 'WebGL2 không khả dụng; bộ giải FEA vẫn hoạt động chính xác.',
     },
-    stressTab: {
-      envelopeTitle: 'Biểu Đồ Bao Mô-men Uốn & Ứng Suất Von Mises (0..Nhịp)',
-      envelopeSub: 'Lý thuyết độ võng Melan kết hợp uốn gió ngang và ứng suất vênh xoắn dầm hộp thép',
-      hangerTitle: 'Phân Bố Tải Dây Treo Đứng & Cao Độ Cáp Chính Parabol',
-      hangerSub: 'Bảo toàn chính xác tổng trọng lượng đứng trên hệ dây treo với tập trung đoàn xe tải giữa nhịp',
-      momentSeries: 'Mô-men Uốn M(x) [MN-m]',
-      vonMisesSeries: 'Ứng Suất Von Mises [MPa]',
-      yieldLine: 'Giới Hạn Chảy Thép',
-      hangerSeries: 'Tải Cặp Dây Treo [kN]',
-      cableProfileSeries: 'Cao Độ Cáp Chính [m]',
-      tableTitle: 'Bảng Phân Tích Phần Tử Từng Đoạn Dầm',
-      colSeg: 'ĐOẠN',
-      colPos: 'x (m)',
-      colHanger: 'Dây Treo (kN)',
-      colMoment: 'My (MN-m)',
-      colVonMises: 'Von Mises (MPa)',
-      colFos: 'FoS',
-      colTwist: 'Xoắn (độ)',
-      colState: 'Trạng Thái',
-      cableGeometryTitle: 'Cân Bằng Cáp Chính Parabol & Trụ Tháp',
-      towerCompression: 'Lực Nén Dọc Trụ Tháp',
-      saddleSlope: 'Góc Nghiêng Yên Cáp',
-      maxCableTension: 'Lực Căng Cáp Cực Đại (1 cáp)',
-      totalHangerLoad: 'Tổng Tải Dây Treo Bảo Toàn',
-      maxDeflection: 'Độ Võng Đứng Cực Đại Giữa Nhịp',
+    kpis: {
+      vonMises: 'Ứng Suất Von Mises',
+      flutterTwist: 'Xoắn Khí Động',
+      deflection: 'Độ Võng Giữa Nhịp',
+      factorOfSafety: 'Hệ Số An Toàn',
+      cableTension: 'Lực Căng Cáp H',
+      modalFreqs: 'Tần Số f1 / ft',
     },
-    flutterTab: {
-      sweepTitle: 'Biên Độ Xoắn Flutter Theo Vận Tốc Gió (Không TMD vs Có TMD)',
-      sweepSub: 'Dịch chuyển ngưỡng tới hạn Selberg và giảm -68% biên độ xoắn đỉnh nhờ bộ giảm chấn Den Hartog',
-      uncontrolledCurve: 'Góc Xoắn Tự Do (độ)',
-      tmdCurve: 'Góc Xoắn Có TMD (độ)',
-      critFlutterLine: 'Ngưỡng U_crit Tự Do',
-      tmdCritLine: 'Ngưỡng U_crit TMD (+24%)',
-      vortexLockInZone: 'Vùng Khóa Xoáy Strouhal',
-      currentWindMarker: 'Gió Hiện Tại U',
-      strouhalTitle: 'Thông Số Tần Số Riêng & Tần Số Xoáy Strouhal',
-      strouhalSub: 'fs = St * U / D (St = 0.12) đối chiếu với tần số uốn đứng f1 và tần số xoắn ft',
-      strouhalFreq: 'Tần Số Xoáy Strouhal fs',
-      verticalMode: 'Mode Uốn Đứng f1',
-      torsionalMode: 'Mode Xoắn Flutter ft',
-      lockInSpeed: 'Vận Tốc Khóa Xoáy Xoắn',
-      damperMatrixTitle: 'Ma Trận Hiệu Chỉnh Bộ Giảm Chấn TMD Den Hartog',
-      damperMatrixSub: 'So sánh các tỉ lệ khối lượng theo tỉ số tần số tối ưu alpha = 1/(1+mu) và độ cản tối ưu',
-      colPreset: 'Cấu Hình TMD',
-      colMassRatio: 'Tỉ Lệ mu',
-      colTunedFreq: 'Tần Số f_tmd',
-      colOptDamping: 'Độ Cản Tối Ưu',
-      colActiveMass: 'Khối Lượng',
-      colAttenuation: 'Giảm Chấn',
-      colTwist: 'Góc Xoắn Sau',
-      colFos: 'FoS Tối Thiểu',
-      applyPreset: 'Áp Dụng',
-      activeLabel: 'ĐANG DÙNG',
-    },
-    exportTab: {
-      matrixTitle: 'Ma Trận Kiểm Định Tiêu Chuẩn Eurocode EN 1993-2 / EN 1991-1-4 & AASHTO LRFD',
-      matrixSub: 'Kiểm tra tự động Trạng thái Giới hạn Cường độ (ULS) và Trạng thái Sử dụng (SLS)',
-      colCode: 'Mã Kiểm Tra',
-      colStandard: 'Điều Khoản',
-      colCheck: 'Tiêu Chí Kết Cấu',
-      colMeasured: 'Giá Trị Đo',
-      colLimit: 'Giới Hạn Cho Phép',
-      colResult: 'Kết Luận',
-      exportTitle: 'Trình Xuất Báo Cáo Kỹ Thuật Tất Định',
-      exportSub: 'Xuất hồ sơ JSON tuân thủ Eurocode hoặc bảng phần tử CSV kèm mã băm xác thực SHA-256',
-      formatJson: 'Báo Cáo JSON',
-      formatCsv: 'Bảng Đoạn CSV',
-      downloadBtn: 'Tải Báo Cáo',
-      copyBtn: 'Sao Chép Dữ Liệu',
-      copiedBtn: 'Đã Sao Chép',
+    drawer: {
+      title: 'Bộ Giải FEA & Tiêu Chuẩn',
+      modStress: 'Ứng Suất',
+      modFaults: 'Sự Cố',
+      modRetrofit: 'Gia Cường',
+      modDiagrams: 'Biểu Đồ',
+      modOptimizer: 'Tối Ưu',
+      modExport: 'Xuất PDF',
+      cutawayHeading: 'Mặt Cắt Dầm Hộp Khí Động 3D',
+      cutawayEnable: 'Mở Mặt Cắt Dầm Hộp',
+      cutawayDisable: 'Đóng Vỏ Dầm Hộp',
+      cutawayStation: 'Vị Trí Mặt Cắt x/L',
+      windRibbons: 'Dải Dòng Xoáy CFD',
+      geometryHeading: 'Hình Học Nhịp & Dầm Hộp',
+      mainSpan: 'Chiều Dài Nhịp Chính L',
+      cableSag: 'Chiều Cao Tháp / Võng f',
+      deckDepth: 'Chiều Cao Dầm Hộp D',
+      steelGrade: 'Mác Thép Bản Trực Hướng',
+      hazardsHeading: 'Tiêm Sự Cố & Tải Trọng Trực Tiếp',
+      injectSnapC12: 'Cắt Đứt Cáp C12 (DAF 1.65)',
+      injectConvoy120t: 'Thả Đoàn 120 Tấn Giữa Nhịp',
+      injectSeismic045g: 'Kích Hoạt Động Đất 0.45g',
+      injectTyphoon65ms: 'Siêu Bão Xoáy 65 m/s',
+      clearAllFaults: 'Xóa Mọi Sự Cố',
+      windSpeed: 'Vận Tốc Gió Ngang U',
+      seismicPga: 'Gia Tốc Nền Động Đất PGA',
+      pointLoadMass: 'Tải Tập Trung Siêu Trọng',
+      pointLoadPos: 'Vị Trí Đoàn Xe x/L',
+      truckConvoy: 'Số Xe Tải Lưu Thông',
+      presetsHeading: 'Kịch Bản Đa Rủi Ro',
+      presetService: 'Vận Hành Êm',
+      presetHurricane: 'Gió Bão 44 m/s',
+      presetTmdCfrp: 'TMD + CFRP An Toàn',
+      presetSnapConvoy: 'Đứt C12 + 120t',
+      presetSeismic: 'Động Đất 0.45g',
+      presetCat5: 'Siêu Bão 65 m/s',
+      retrofitHeading: 'Điều Khiển Hệ Gia Cường',
+      tmdToggle: 'Giảm Chấn Khối Lượng TMD',
+      tmdEngaged: 'ĐÃ KÍCH HOẠT',
+      tmdStandby: 'CHỜ',
+      tmdMassRatio: 'Tỷ Lệ Khối Lượng TMD',
+      cfrpToggle: 'Dán Sợi Carbon CFRP Đáy Dầm',
+      cfrpActive: 'ĐÃ GIA CƯỜNG',
+      cfrpOff: 'CHƯA GIA CƯỜNG',
+      abDiffHeading: 'So Sánh A/B Gốc vs TMD + CFRP',
+      abBaseline: 'Nguyên Bản',
+      abRetrofitted: 'TMD+CFRP',
+      abDelta: 'Chênh Lệch',
+      momentShearHeading: 'Biểu Đồ Mô-men M(x) & Lực Cắt V(x)',
+      fftHeading: 'Phổ Tần Số Dao Động Riêng (f1..f4)',
+      flutterSweepHeading: 'Đường Cong Mất Ổn Định Gió (0-68 m/s)',
+      eurocodeHeading: 'Kiểm Tra Tiêu Chuẩn Eurocode 3 / AASHTO',
+      optimizerHeading: 'Tối Ưu Lực Căng Trước Cáp Dây Văng',
+      runOptimizer: 'Chạy Bộ Tối Ưu Hệ Số Dự Trữ',
+      applyOptimal: 'Áp Dụng Cấu Hình Tối Ưu',
+      pretensionSlider: 'Hệ Số Căng Trước Cáp',
+      exportHeading: 'Hồ Sơ Kiểm Định Kết Cấu',
+      openPrintDossier: 'Báo Cáo Kiểm Định Eurocode A4 (PDF)',
+      downloadJson: 'Xuất Dữ Liệu Lưới FEA (.json)',
+      downloadCsv: 'Xuất Bảng Ứng Suất Đoạn (.csv)',
       digestLabel: 'Mã Băm Xác Thực SHA-256',
-      apiHintTitle: 'Điểm Cuối REST API .NET 10 Song Sinh',
-      apiHintBody: 'Bộ giải trình duyệt đồng bộ 1:1 với services/structural-fea-dotnet (POST /api/v1/analyze-bridge, /flutter-sweep, /export-eurocode, GET /dampers, /health).',
+      apiModeLabel: 'Kênh Bộ Giải',
+      probeLiveApi: 'Kiểm Tra API .NET 10',
     },
-    footer: 'TITAN BRIDGE FEA v3.0 // BẢN VẼ KẾT CẤU DAYLIGHT // BẢN SAO SỐ TẤT ĐỊNH .NET 10 + THREE.JS',
+    transient: {
+      title: 'Lịch Sử Động (0-60s)',
+      play: 'Chạy',
+      pause: 'Dừng',
+      deflectionLabel: 'Võng d(t)',
+      twistLabel: 'Xoắn th(t)',
+      cableLabel: 'Cáp T(t)',
+      seismicLabel: 'PGA ag(t)',
+    },
+    report: {
+      title: 'Hồ Sơ Kiểm Định Kết Cấu Eurocode',
+      subtitle: 'Titan Bridge FEA v4.0 — Cầu Dây Văng Vượt Vịnh Fjord Bắc Âu',
+      printPdf: 'In / Lưu PDF Khổ A4',
+      close: 'Đóng',
+      summarySection: '1. Tổng Hợp Cân Bằng Kết Cấu & Tần Số Riêng',
+      complianceSection: '2. Ma Trận Tuân Thủ Eurocode 3 / EN 1991-1-4 / AASHTO LRFD',
+      retrofitSection: '3. Phân Tích So Sánh A/B Gốc vs TMD + CFRP',
+      cableSection: '4. Kiểm Toán Lực Căng 24 Cáp Dây Văng (C1-C24)',
+      segmentSection: '5. Bao Ứng Suất Von Mises & Mô-men Dầm Hộp',
+    },
     shortcuts: {
-      triggerLabel: 'PHÍM ?',
-      title: 'PHÍM TẮT ĐIỀU KHIỂN STUDIO',
-      closeLabel: 'ESC',
-      tabsDesc: 'Chuyển đổi 4 thẻ phân tích FEA',
-      spaceDesc: 'Chạy / Tạm dừng mô phỏng xoắn 3D',
-      resetDesc: 'Đặt lại góc nhìn 3D mượt',
-      langDesc: 'Đổi ngôn ngữ EN / VI',
-      helpDesc: 'Bật / Tắt bảng phím tắt',
+      triggerLabel: 'Phím Tắt',
+      title: 'Phím Tắt Kỹ Sư CAE',
+      closeLabel: 'Đóng',
+      modulesDesc: 'Chuyển nhanh 6 mô-đun giải tích',
+      spaceDesc: 'Tạm dừng / chạy mô phỏng 3D',
+      resetDesc: 'Đặt lại góc nhìn Toàn Nhịp Fjord',
+      cutawayDesc: 'Bật / tắt mặt cắt dầm hộp 3D',
+      langDesc: 'Chuyển ngôn ngữ EN / VI',
+      helpDesc: 'Mở / đóng bảng phím tắt',
     },
+    footer: 'TITAN BRIDGE FEA v4.0 | ĐỒNG BỘ 1:1 .NET 10 + TS IEEE-754 | KHÔNG LỖI MẠNG',
   },
 };

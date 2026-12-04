@@ -1,0 +1,286 @@
+{
+  "schema": "titan-bridge-fea/golden-vectors/v4.0",
+  "description": "Shared cross-language structural FEA parity fixtures verified by BOTH Vitest (TypeScript) and xUnit (.NET 10).",
+  "cases": [
+    {
+      "id": "calm_service",
+      "input": {
+        "windSpeedMs": 14,
+        "truckConvoyCount": 12,
+        "truckMassTons": 40,
+        "tmdEnabled": false
+      },
+      "expected": {
+        "status": "SAFE",
+        "deterministicDigest": "521e051379b9cc6d80767e60ccd3936892d5c00dfb70c3db01e73197e0ab7fbd",
+        "horizontalCableTensionKn": 373386,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2475,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2475,
+          0.1944,
+          0.4751
+        ],
+        "activeTwistDeg": 0.3053,
+        "maxVonMisesMpa": 129.796,
+        "minFactorOfSafety": 2.7351,
+        "maxVerticalDeflectionM": 1.4521,
+        "peakCableUtilizationPct": 39.8028,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -16.891,
+        "transientPeakDeflectionM": 1.438,
+        "transientPeakTwistDeg": 0.2998,
+        "recommendedPretensionFactor": 1.06,
+        "optimizedMinFoS": 3.0914
+      }
+    },
+    {
+      "id": "hurricane_44ms_uncontrolled",
+      "input": {
+        "windSpeedMs": 44,
+        "tmdEnabled": false
+      },
+      "expected": {
+        "status": "CRITICAL",
+        "deterministicDigest": "5688a7f5f2e8500f7ffbe5d5e6cff7fa28f05cb9d3fae86c7faef8fea4c50c29",
+        "horizontalCableTensionKn": 376132.8,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2466,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2466,
+          0.1944,
+          0.4736
+        ],
+        "activeTwistDeg": 8.8688,
+        "maxVonMisesMpa": 281.4363,
+        "minFactorOfSafety": 1.2614,
+        "maxVerticalDeflectionM": 2.6609,
+        "peakCableUtilizationPct": 40.4275,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -41.671,
+        "transientPeakDeflectionM": 2.635,
+        "transientPeakTwistDeg": 8.6131,
+        "recommendedPretensionFactor": 1,
+        "optimizedMinFoS": 1.7786
+      }
+    },
+    {
+      "id": "hurricane_44ms_tmd_nominal",
+      "input": {
+        "windSpeedMs": 44,
+        "tmdEnabled": true,
+        "tmdMassRatio": 0.025
+      },
+      "expected": {
+        "status": "SAFE",
+        "deterministicDigest": "2e9f8c34ada203b95079f08388d3d120beb7c02609e83360f3cbb2ee03959455",
+        "horizontalCableTensionKn": 376132.8,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2466,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2466,
+          0.1944,
+          0.4736
+        ],
+        "activeTwistDeg": 2.838,
+        "maxVonMisesMpa": 199.5932,
+        "minFactorOfSafety": 1.7786,
+        "maxVerticalDeflectionM": 2.2695,
+        "peakCableUtilizationPct": 40.4275,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -41.671,
+        "transientPeakDeflectionM": 2.2474,
+        "transientPeakTwistDeg": 2.2783,
+        "recommendedPretensionFactor": 1,
+        "optimizedMinFoS": 1.7786
+      }
+    },
+    {
+      "id": "stay_cable_c12_snap",
+      "input": {
+        "windSpeedMs": 28,
+        "truckConvoyCount": 16,
+        "snappedCableIndices": [
+          12
+        ]
+      },
+      "expected": {
+        "status": "CRITICAL",
+        "deterministicDigest": "51f35eafcfce71b44739eaaea7a8529b8e194506d7a01c8f08dcb2b7c29d9430",
+        "horizontalCableTensionKn": 376132.8,
+        "verticalBendingFreqHz": 0.1039,
+        "torsionalFlutterFreqHz": 0.2427,
+        "modalFrequenciesHz": [
+          0.1039,
+          0.2427,
+          0.1912,
+          0.4659
+        ],
+        "activeTwistDeg": 1.592,
+        "maxVonMisesMpa": 399.5463,
+        "minFactorOfSafety": 0.8885,
+        "maxVerticalDeflectionM": 2.6683,
+        "peakCableUtilizationPct": 65.4177,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -18.0875,
+        "transientPeakDeflectionM": 2.8552,
+        "transientPeakTwistDeg": 1.547,
+        "recommendedPretensionFactor": 0.96,
+        "optimizedMinFoS": 1.1584
+      }
+    },
+    {
+      "id": "heavy_convoy_120t_midspan",
+      "input": {
+        "windSpeedMs": 24,
+        "pointLoadMassTons": 120,
+        "pointLoadPositionRatio": 0.5
+      },
+      "expected": {
+        "status": "WARNING",
+        "deterministicDigest": "e9633fa180e20a8c6060a5b131c57f0392cf987432b9b2d08b4f69805250aab7",
+        "horizontalCableTensionKn": 376132.8,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2466,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2466,
+          0.1944,
+          0.4736
+        ],
+        "activeTwistDeg": 1.0484,
+        "maxVonMisesMpa": 262.7224,
+        "minFactorOfSafety": 1.3512,
+        "maxVerticalDeflectionM": 3.6346,
+        "peakCableUtilizationPct": 41.4609,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -18.0669,
+        "transientPeakDeflectionM": 3.5992,
+        "transientPeakTwistDeg": 1.0182,
+        "recommendedPretensionFactor": 1.06,
+        "optimizedMinFoS": 1.5069
+      }
+    },
+    {
+      "id": "seismic_045g_nordic",
+      "input": {
+        "windSpeedMs": 20,
+        "seismicPgaG": 0.45,
+        "tmdEnabled": false
+      },
+      "expected": {
+        "status": "CRITICAL",
+        "deterministicDigest": "5c5d140d08d1c35fb89a0cbf3bad136158c74ec6396c60581eaca8c631568131",
+        "horizontalCableTensionKn": 376132.8,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2466,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2466,
+          0.1944,
+          0.4736
+        ],
+        "activeTwistDeg": 0.6754,
+        "maxVonMisesMpa": 300.6121,
+        "minFactorOfSafety": 1.1809,
+        "maxVerticalDeflectionM": 2.4796,
+        "peakCableUtilizationPct": 42.4073,
+        "seismicBaseShearKn": 19751.2393,
+        "seismicBearingDemandMm": 189,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -23.5611,
+        "transientPeakDeflectionM": 2.6647,
+        "transientPeakTwistDeg": 0.6559,
+        "recommendedPretensionFactor": 1,
+        "optimizedMinFoS": 1.7303
+      }
+    },
+    {
+      "id": "typhoon_65ms_unretrofitted",
+      "input": {
+        "windSpeedMs": 65,
+        "truckConvoyCount": 36,
+        "truckMassTons": 55,
+        "tmdEnabled": false,
+        "cfrpRetrofit": false
+      },
+      "expected": {
+        "status": "CRITICAL",
+        "deterministicDigest": "61e96d2b7be5bfa25a41ba8e24ab2ad4495f589640526fdec88250128ff7a340",
+        "horizontalCableTensionKn": 391779.75,
+        "verticalBendingFreqHz": 0.1056,
+        "torsionalFlutterFreqHz": 0.2422,
+        "modalFrequenciesHz": [
+          0.1056,
+          0.2422,
+          0.1944,
+          0.465
+        ],
+        "activeTwistDeg": 28,
+        "maxVonMisesMpa": 706.6821,
+        "minFactorOfSafety": 0.5023,
+        "maxVerticalDeflectionM": 7.4478,
+        "peakCableUtilizationPct": 42.5308,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 0,
+        "retrofitVonMisesDeltaPct": -45.7241,
+        "transientPeakDeflectionM": 7.3752,
+        "transientPeakTwistDeg": 27.1616,
+        "recommendedPretensionFactor": 1.12,
+        "optimizedMinFoS": 1.317
+      }
+    },
+    {
+      "id": "typhoon_65ms_tmd_cfrp_retrofit",
+      "input": {
+        "windSpeedMs": 65,
+        "truckConvoyCount": 36,
+        "truckMassTons": 55,
+        "tmdEnabled": true,
+        "tmdMassRatio": 0.035,
+        "cfrpRetrofit": true,
+        "cablePretensionFactor": 1.12
+      },
+      "expected": {
+        "status": "WARNING",
+        "deterministicDigest": "b2644ae9367b49f85686f70caa640060aed8c9efc7c0a979dd3c5ed3e3909e58",
+        "horizontalCableTensionKn": 391779.75,
+        "verticalBendingFreqHz": 0.1057,
+        "torsionalFlutterFreqHz": 0.2569,
+        "modalFrequenciesHz": [
+          0.1057,
+          0.2569,
+          0.1945,
+          0.4932
+        ],
+        "activeTwistDeg": 5.4716,
+        "maxVonMisesMpa": 301.9055,
+        "minFactorOfSafety": 1.317,
+        "maxVerticalDeflectionM": 5.028,
+        "peakCableUtilizationPct": 47.6345,
+        "seismicBaseShearKn": 0,
+        "seismicBearingDemandMm": 0,
+        "cfrpStressReductionPct": 13.9696,
+        "retrofitVonMisesDeltaPct": -54.5331,
+        "transientPeakDeflectionM": 4.9818,
+        "transientPeakTwistDeg": 4.6035,
+        "recommendedPretensionFactor": 1.12,
+        "optimizedMinFoS": 1.317
+      }
+    }
+  ]
+}
