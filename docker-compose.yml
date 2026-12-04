@@ -1,0 +1,30 @@
+services:
+  structural-fea-api:
+    build:
+      context: ./services/structural-fea-dotnet
+      dockerfile: Dockerfile
+    container_name: titan-bridge-fea-api
+    ports:
+      - "5182:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  web-twin:
+    image: node:22-alpine
+    container_name: titan-bridge-fea-web
+    working_dir: /workspace/web
+    volumes:
+      - ./web:/workspace/web
+    command: sh -c "npm ci && npm run build && npm run preview -- --host 0.0.0.0 --port 4173"
+    ports:
+      - "4173:4173"
+    depends_on:
+      structural-fea-api:
+        condition: service_healthy

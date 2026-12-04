@@ -1,0 +1,441 @@
+openapi: "3.1.0"
+info:
+  title: Titan Bridge FEA Structural Mechanics & Flutter API
+  version: "3.0.0"
+  description: >-
+    Deterministic .NET 10 Minimal API for long-span suspension bridge structural
+    Finite Element Analysis (FEA), parabolic main-cable tension, suspender hanger
+    load distribution, modal bending/torsional frequencies, Strouhal vortex
+    shedding, Selberg aerodynamic flutter resonance, Tuned Mass Damper (TMD)
+    attenuation, and Eurocode EN 1993-2 / AASHTO LRFD report export.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:5182
+    description: Local .NET 10 Minimal API server
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Service health and physics engine readiness
+      tags: [Health]
+      responses:
+        "200":
+          description: Engine healthy and ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/analyze-bridge:
+    post:
+      operationId: analyzeBridge
+      summary: Run full structural FEA, cable tension, modal frequency, and Von Mises analysis
+      tags: [StructuralFEA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BridgeAnalysisRequest"
+      responses:
+        "200":
+          description: Complete bridge structural FEA telemetry and segment stress envelope
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BridgeAnalysisResponse"
+        "400":
+          description: Invalid structural input parameters
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/flutter-sweep:
+    post:
+      operationId: runFlutterSweep
+      summary: Sweep crosswind velocity from 0 to maxWindMs comparing uncontrolled vs TMD flutter response
+      tags: [Aerodynamics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FlutterSweepRequest"
+      responses:
+        "200":
+          description: Wind velocity sweep curve with uncontrolled vs TMD torsional amplitudes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlutterSweepResponse"
+        "400":
+          description: Invalid sweep parameters
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/dampers:
+    get:
+      operationId: getDamperConfigurations
+      summary: Retrieve Den Hartog Tuned Mass Damper (TMD) presets and attenuation metrics
+      tags: [Dampers]
+      parameters:
+        - name: mainSpanM
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 600
+            maximum: 2200
+            default: 1400
+        - name: windSpeedMs
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 75
+            default: 44
+      responses:
+        "200":
+          description: Available TMD presets with modal tuning frequencies, damping ratios, and attenuation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DamperCatalogResponse"
+  /api/v1/export-eurocode:
+    post:
+      operationId: exportEurocodeReport
+      summary: Generate Eurocode EN 1993-2 / EN 1991-1-4 & AASHTO LRFD structural compliance report in JSON or CSV
+      tags: [ComplianceExport]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EurocodeExportRequest"
+      responses:
+        "200":
+          description: Compliance checks, deterministic SHA-256 digest, and formatted JSON or CSV report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EurocodeExportResponse"
+        "400":
+          description: Invalid export format or structural inputs
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, version, runtime, enginePrecision]
+      properties:
+        status:
+          type: string
+          example: healthy
+        service:
+          type: string
+          example: titan-bridge-fea
+        version:
+          type: string
+          example: "3.0.0"
+        runtime:
+          type: string
+          example: ".NET 10"
+        enginePrecision:
+          type: string
+          example: IEEE-754-float64
+    BridgeAnalysisRequest:
+      type: object
+      properties:
+        mainSpanM:
+          type: number
+          minimum: 600
+          maximum: 2200
+          default: 1400
+        cableSagM:
+          type: number
+          minimum: 60
+          maximum: 240
+          default: 140
+        deckWidthM:
+          type: number
+          minimum: 12
+          maximum: 36
+          default: 24
+        deckDepthM:
+          type: number
+          minimum: 1.8
+          maximum: 6.0
+          default: 3.2
+        deadLoadKnPerM:
+          type: number
+          minimum: 120
+          maximum: 360
+          default: 210
+        truckConvoyCount:
+          type: integer
+          minimum: 0
+          maximum: 60
+          default: 16
+        truckMassTons:
+          type: number
+          minimum: 10
+          maximum: 80
+          default: 44
+        windSpeedMs:
+          type: number
+          minimum: 0
+          maximum: 75
+          default: 44
+        tmdEnabled:
+          type: boolean
+          default: false
+        tmdMassRatio:
+          type: number
+          minimum: 0.005
+          maximum: 0.05
+          default: 0.025
+        steelYieldMpa:
+          type: number
+          minimum: 275
+          maximum: 460
+          default: 355
+        segmentCount:
+          type: integer
+          minimum: 14
+          maximum: 56
+          default: 28
+    SegmentResult:
+      type: object
+      required:
+        - index
+        - positionM
+        - normalizedPosition
+        - cableElevationM
+        - hangerLengthM
+        - hangerPairLoadKn
+        - singleHangerTensionKn
+        - verticalMomentMnm
+        - lateralMomentMnm
+        - shearForceKn
+        - axialStressMpa
+        - shearStressMpa
+        - vonMisesMpa
+        - factorOfSafety
+        - verticalDeflectionM
+        - torsionalTwistDeg
+        - stressState
+      properties:
+        index: { type: integer }
+        positionM: { type: number }
+        normalizedPosition: { type: number }
+        cableElevationM: { type: number }
+        hangerLengthM: { type: number }
+        hangerPairLoadKn: { type: number }
+        singleHangerTensionKn: { type: number }
+        verticalMomentMnm: { type: number }
+        lateralMomentMnm: { type: number }
+        shearForceKn: { type: number }
+        axialStressMpa: { type: number }
+        shearStressMpa: { type: number }
+        vonMisesMpa: { type: number }
+        factorOfSafety: { type: number }
+        verticalDeflectionM: { type: number }
+        torsionalTwistDeg: { type: number }
+        stressState:
+          type: string
+          enum: [SAFE, WARNING, CRITICAL]
+    ComplianceCheck:
+      type: object
+      required: [code, standard, name, measuredValue, limitValue, unit, status]
+      properties:
+        code: { type: string }
+        standard: { type: string }
+        name: { type: string }
+        measuredValue: { type: number }
+        limitValue: { type: number }
+        unit: { type: string }
+        status:
+          type: string
+          enum: [PASS, WARN, FAIL]
+    BridgeAnalysisResponse:
+      type: object
+      required:
+        - status
+        - horizontalCableTensionKn
+        - maxCableTensionPerCableKn
+        - towerAxialCompressionKn
+        - saddleSlopeDeg
+        - verticalBendingFreqHz
+        - torsionalFlutterFreqHz
+        - strouhalVortexFreqHz
+        - vortexLockInVelocityMs
+        - criticalFlutterVelocityMs
+        - effectiveFlutterVelocityMs
+        - uncontrolledTwistDeg
+        - activeTwistDeg
+        - tmdAttenuationPct
+        - maxVonMisesMpa
+        - minFactorOfSafety
+        - maxVerticalDeflectionM
+        - totalHangerLoadKn
+        - peakSingleHangerKn
+        - tmdTunedFreqHz
+        - tmdOptimalDampingRatio
+        - tmdActiveMassTons
+        - deterministicDigest
+        - segments
+        - complianceChecks
+      properties:
+        status:
+          type: string
+          enum: [SAFE, WARNING, CRITICAL]
+        horizontalCableTensionKn: { type: number }
+        maxCableTensionPerCableKn: { type: number }
+        towerAxialCompressionKn: { type: number }
+        saddleSlopeDeg: { type: number }
+        verticalBendingFreqHz: { type: number }
+        torsionalFlutterFreqHz: { type: number }
+        strouhalVortexFreqHz: { type: number }
+        vortexLockInVelocityMs: { type: number }
+        criticalFlutterVelocityMs: { type: number }
+        effectiveFlutterVelocityMs: { type: number }
+        uncontrolledTwistDeg: { type: number }
+        activeTwistDeg: { type: number }
+        tmdAttenuationPct: { type: number }
+        maxVonMisesMpa: { type: number }
+        minFactorOfSafety: { type: number }
+        maxVerticalDeflectionM: { type: number }
+        totalHangerLoadKn: { type: number }
+        peakSingleHangerKn: { type: number }
+        tmdTunedFreqHz: { type: number }
+        tmdOptimalDampingRatio: { type: number }
+        tmdActiveMassTons: { type: number }
+        deterministicDigest: { type: string }
+        segments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SegmentResult"
+        complianceChecks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComplianceCheck"
+    FlutterSweepRequest:
+      type: object
+      properties:
+        bridge:
+          $ref: "#/components/schemas/BridgeAnalysisRequest"
+        maxWindMs:
+          type: number
+          minimum: 20
+          maximum: 80
+          default: 68
+        stepMs:
+          type: number
+          minimum: 1
+          maximum: 10
+          default: 2
+    FlutterSweepPoint:
+      type: object
+      required:
+        - windSpeedMs
+        - strouhalFreqHz
+        - uncontrolledTwistDeg
+        - tmdTwistDeg
+        - uncontrolledVonMisesMpa
+        - tmdVonMisesMpa
+        - vortexLockIn
+      properties:
+        windSpeedMs: { type: number }
+        strouhalFreqHz: { type: number }
+        uncontrolledTwistDeg: { type: number }
+        tmdTwistDeg: { type: number }
+        uncontrolledVonMisesMpa: { type: number }
+        tmdVonMisesMpa: { type: number }
+        vortexLockIn: { type: boolean }
+    FlutterSweepResponse:
+      type: object
+      required:
+        - verticalBendingFreqHz
+        - torsionalFlutterFreqHz
+        - criticalFlutterVelocityMs
+        - tmdCriticalFlutterVelocityMs
+        - vortexLockInVelocityMs
+        - nominalAttenuationPct
+        - points
+      properties:
+        verticalBendingFreqHz: { type: number }
+        torsionalFlutterFreqHz: { type: number }
+        criticalFlutterVelocityMs: { type: number }
+        tmdCriticalFlutterVelocityMs: { type: number }
+        vortexLockInVelocityMs: { type: number }
+        nominalAttenuationPct: { type: number }
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlutterSweepPoint"
+    DamperPreset:
+      type: object
+      required:
+        - id
+        - name
+        - massRatio
+        - tunedFreqHz
+        - optimalDampingRatio
+        - activeMassTons
+        - attenuationPct
+        - resultingTwistDeg
+        - resultingMinFoS
+      properties:
+        id: { type: string }
+        name: { type: string }
+        massRatio: { type: number }
+        tunedFreqHz: { type: number }
+        optimalDampingRatio: { type: number }
+        activeMassTons: { type: number }
+        attenuationPct: { type: number }
+        resultingTwistDeg: { type: number }
+        resultingMinFoS: { type: number }
+    DamperCatalogResponse:
+      type: object
+      required: [baseTorsionalFreqHz, uncontrolledTwistDeg, presets]
+      properties:
+        baseTorsionalFreqHz: { type: number }
+        uncontrolledTwistDeg: { type: number }
+        presets:
+          type: array
+          items:
+            $ref: "#/components/schemas/DamperPreset"
+    EurocodeExportRequest:
+      type: object
+      properties:
+        format:
+          type: string
+          enum: [json, csv]
+          default: json
+        bridge:
+          $ref: "#/components/schemas/BridgeAnalysisRequest"
+    EurocodeExportResponse:
+      type: object
+      required: [format, standardSuite, filename, contentType, deterministicDigest, summaryStatus, payload]
+      properties:
+        format: { type: string }
+        standardSuite: { type: string }
+        filename: { type: string }
+        contentType: { type: string }
+        deterministicDigest: { type: string }
+        summaryStatus: { type: string }
+        payload: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error, details]
+      properties:
+        error: { type: string }
+        details:
+          type: array
+          items: { type: string }
