@@ -33,7 +33,7 @@ body,
   background: var(--cae-bg);
   color: var(--cae-ink);
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 

@@ -136,7 +136,8 @@ describe('OWASP CSP, Zero-SAST, Zero-External-CDN & Lazy-Chunk Architecture Guar
 
   it('enforces Nordic CAE high-contrast dark-slate palette and zero horizontal overflow CSS', () => {
     const css = fs.readFileSync(path.join(SRC_ROOT, 'styles/blueprint.css'), 'utf8');
-    expect(css).toContain('overflow-x: hidden');
+    expect(css).toContain('overflow-x: clip');
+    expect(css).not.toMatch(/html,\s*body[^{]*\{[^}]*overflow-x:\s*hidden/);
     expect(css).toContain('minmax(0, 1fr)');
     expect(css).toContain('@media print');
     expect(css).toContain('#38bdf8');

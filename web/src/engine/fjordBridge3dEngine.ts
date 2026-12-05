@@ -732,6 +732,7 @@ export class FjordBridge3DEngine {
     // 12. OrbitControls + Raycast Input Binding
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
     this.controls.enableDamping = true;
+    this.controls.enableZoom = false;
     this.controls.dampingFactor = 0.065;
     this.controls.maxPolarAngle = Math.PI * 0.492;
     this.controls.minPolarAngle = 0.12;
@@ -2243,11 +2244,25 @@ export class FjordBridge3DEngine {
     this.callbacks.onPickElement?.(hit.element);
   };
 
+  private readonly wheelZoomOffset = new THREE.Vector3();
+
+  private readonly handleWheel = (e: WheelEvent): void => {
+    if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+    e.preventDefault();
+    this.cameraAnimating = false;
+    this.wheelZoomOffset.copy(this.camera.position).sub(this.controls.target);
+    const curDist = this.wheelZoomOffset.length();
+    const nextDist = THREE.MathUtils.clamp(curDist * (1 + e.deltaY * 0.0012), this.controls.minDistance, this.controls.maxDistance);
+    this.wheelZoomOffset.setLength(nextDist);
+    this.camera.position.copy(this.controls.target).add(this.wheelZoomOffset);
+  };
+
   private attachPointerListeners(): void {
     const dom = this.runtime.renderer.domElement;
     dom.addEventListener('pointermove', this.handlePointerMove);
     dom.addEventListener('pointerdown', this.handlePointerDown);
     dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('wheel', this.handleWheel, { passive: false });
   }
 
   public dispose(): void {
@@ -2257,6 +2272,7 @@ export class FjordBridge3DEngine {
     dom.removeEventListener('pointermove', this.handlePointerMove);
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
+    dom.removeEventListener('wheel', this.handleWheel);
     this.controls.dispose();
     this.pmrem.dispose();
     this.runtime.dispose();
