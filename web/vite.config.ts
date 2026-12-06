@@ -40,6 +40,12 @@ export default defineConfig({
           ) {
             return 'workbench-deep';
           }
+          if (
+            norm.includes('/src/components/ProjectDocsDrawer') ||
+            norm.includes('/docs/0')
+          ) {
+            return 'docs-dossier';
+          }
           if (norm.includes('/src/engine/')) {
             return 'fea-engine';
           }

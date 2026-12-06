@@ -39,6 +39,7 @@ const StructuralElementTree = lazy(() => import('./components/StructuralElementT
 const SolverDrawer = lazy(() => import('./components/SolverDrawer'));
 const TransientDock = lazy(() => import('./components/TransientDock'));
 const PrintableInspectionReport = lazy(() => import('./components/PrintableInspectionReport'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 function triggerDownload(filename: string, content: string, mimeType: string, withUtf8Bom = false): void {
   const payload = withUtf8Bom ? `\uFEFF${content}` : content;
@@ -359,6 +360,9 @@ export default function App() {
           <span className={`cmd-status-pill status-${analysis.status.toLowerCase()}`}>
             {t.statusLabels[analysis.status]}
           </span>
+          <Suspense fallback={null}>
+            <ProjectDocsDrawer locale={locale} />
+          </Suspense>
           <button
             type="button"
             className={`cmd-util-btn ${shortcutsOpen ? 'active' : ''}`}
