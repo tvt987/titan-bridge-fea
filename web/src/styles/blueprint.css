@@ -728,6 +728,34 @@ select {
   color: #ffffff;
 }
 
+@media (max-width: 1360px) {
+  .hud-telemetry-strip {
+    gap: 4px;
+  }
+
+  .hud-metric {
+    padding: 4px 6px;
+  }
+
+  .hud-metric-label {
+    font-size: 0.56rem;
+  }
+
+  .hud-metric strong {
+    font-size: 0.74rem;
+  }
+
+  .hud-camera-bar {
+    max-width: 340px;
+    gap: 3px;
+  }
+
+  .hud-cam-btn {
+    font-size: 0.63rem;
+    padding: 3px 6px;
+  }
+}
+
 .hud-callout-layer {
   position: absolute;
   inset: 0;

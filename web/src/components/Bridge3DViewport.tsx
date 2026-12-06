@@ -217,13 +217,13 @@ export default function Bridge3DViewport({
           >
             <defs>
               <linearGradient id="fjordSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1e3156" />
-                <stop offset="65%" stopColor="#8f5c63" />
-                <stop offset="100%" stopColor="#f39c55" />
+                <stop offset="0%" stopColor="#124894" />
+                <stop offset="58%" stopColor="#4c92d8" />
+                <stop offset="100%" stopColor="#c2e2f7" />
               </linearGradient>
               <linearGradient id="fjordSea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#264761" />
-                <stop offset="100%" stopColor="#091626" />
+                <stop offset="0%" stopColor="#0d5f72" />
+                <stop offset="100%" stopColor="#062847" />
               </linearGradient>
             </defs>
             <rect width="900" height="270" fill="url(#fjordSky)" />

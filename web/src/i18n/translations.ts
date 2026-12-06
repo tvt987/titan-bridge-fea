@@ -188,7 +188,7 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     lighting: {
       golden: 'Golden 17:15',
       storm: 'Storm',
-      daylight: 'Daylight',
+      daylight: 'Daylight 10:30',
       night: 'Night 20:30',
     },
     fieldModes: {
@@ -359,7 +359,7 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     lighting: {
       golden: 'Hoàng Hôn 17:15',
       storm: 'Bão Tố',
-      daylight: 'Ban Ngày',
+      daylight: 'Ban Ngày 10:30',
       night: 'Đêm 20:30',
     },
     fieldModes: {

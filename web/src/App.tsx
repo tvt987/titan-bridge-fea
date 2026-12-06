@@ -50,8 +50,8 @@ export default function App() {
 
   // Persistent 3D Stage & Workbench State (canvas NEVER unmounts!)
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('FJORD_SPAN');
-  const [lightingPreset, setLightingPreset] = useState<LightingPreset>('golden');
-  const [timeOfDayHours, setTimeOfDayHours] = useState<number>(LIGHTING_PRESET_HOURS.golden);
+  const [lightingPreset, setLightingPreset] = useState<LightingPreset>('daylight');
+  const [timeOfDayHours, setTimeOfDayHours] = useState<number>(LIGHTING_PRESET_HOURS.daylight);
   const [fieldMode, setFieldMode] = useState<FieldOverlayMode>('von-mises');
   const [cutawayEnabled, setCutawayEnabled] = useState<boolean>(false);
   const [cutawayStationRatio, setCutawayStationRatio] = useState<number>(0.5);
@@ -88,6 +88,16 @@ export default function App() {
     }, 120);
     return () => window.clearInterval(timer);
   }, [transientPlaying]);
+
+  // Wave 15: Pause background WebGL loop while A4 Printable Inspection Dossier modal is open
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: printReportOpen } }));
+    return () => {
+      if (printReportOpen) {
+        window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: false } }));
+      }
+    };
+  }, [printReportOpen]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -235,9 +245,9 @@ export default function App() {
   }, []);
 
   const lightingButtons: readonly { id: LightingPreset; label: string }[] = [
+    { id: 'daylight', label: t.lighting.daylight },
     { id: 'golden', label: t.lighting.golden },
     { id: 'storm', label: t.lighting.storm },
-    { id: 'daylight', label: t.lighting.daylight },
     { id: 'night', label: t.lighting.night },
   ];
 

@@ -6,10 +6,12 @@ import {
   StudioStageRuntime,
   HoverCalloutManager,
   MeasurementRulerTool,
-  createArchitecturalConcretePbr,
+  createNordicConcretePbr,
   createBrushedMetalPbr,
   createForgedCarbonPbr,
-  createTerrainHeightSplatPbr,
+  buildNordicFjordTerrain,
+  buildArchitecturalAFramePylon,
+  buildPanamaxVesselAndPatrolCutter,
   createAtmosphericSkyMaterial,
   createWaterFresnelMaterial,
   createSectionCutawayMaterial,
@@ -70,9 +72,9 @@ export interface StageHudSnapshot {
 }
 
 export const LIGHTING_PRESET_HOURS: Readonly<Record<LightingPreset, number>> = {
+  daylight: 10.5,
   golden: 17.25,
   storm: 14.4,
-  daylight: 12.5,
   night: 20.5,
 };
 
@@ -80,12 +82,14 @@ const WORLD_SPAN = 92.0; // Main span world units (-46 .. +46)
 const HALF_SPAN = WORLD_SPAN * 0.5;
 const APPROACH_SPAN = 42.0;
 const DECK_Y = 14.5;
-const DECK_WIDTH = 5.8;
-const DECK_DEPTH = 1.32;
-const PYLON_TOP_Y = 56.0;
-const PYLON_NECK_Y = 42.5;
+const DECK_WIDTH = 6.0;
+const DECK_DEPTH = 1.24;
+const PYLON_TOP_Y = 58.0;
+const PYLON_NECK_Y = 43.0;
 const STAY_COUNT = 24;
 const SEG_COUNT_VISUAL = 28;
+const DAYLIGHT_SUN_DIR: readonly [number, number, number] = [0.382, 0.448, -0.808];
+const DAYLIGHT_BOUNCE_DIR: readonly [number, number, number] = [-0.562, 0.464, 0.685];
 
 // Hoisted static zero-allocation axis & math helpers (ZERO per-frame allocations!)
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
@@ -330,10 +334,10 @@ function createBridgeStressMaterial(): THREE.ShaderMaterial {
       uCutEnabled: { value: 0.0 },
       uCutCenterX: { value: 0.0 },
       uCutHalfWidth: { value: 9.2 },
-      uSunDirection: { value: new THREE.Vector3(-0.7, 0.35, -0.5).normalize() },
-      uSunColor: { value: new THREE.Color('#ffb464') },
-      uAmbientColor: { value: new THREE.Color('#9eb4d4') },
-      uBaseSteelColor: { value: new THREE.Color('#39475a') },
+      uSunDirection: { value: new THREE.Vector3(...DAYLIGHT_SUN_DIR).normalize() },
+      uSunColor: { value: new THREE.Color('#fffaf0') },
+      uAmbientColor: { value: new THREE.Color('#c2def7') },
+      uBaseSteelColor: { value: new THREE.Color('#51647a') },
     },
   });
   mat.userData.tvtCustomShader = 'VolumetricFieldGLSL:von-mises-fea';
@@ -343,13 +347,14 @@ function createBridgeStressMaterial(): THREE.ShaderMaterial {
 function createAeroBoxDeckGeometry(segLength: number, width: number, depth: number): THREE.BufferGeometry {
   const hw = width * 0.5;
   const hd = depth * 0.5;
+  // Crisp orthotropic aerodynamic steel box-girder nose fairing (Hardanger / Millau profile)
   const shape = new THREE.Shape();
-  shape.moveTo(-hw, 0.08);
-  shape.lineTo(-hw * 0.78, hd);
-  shape.lineTo(hw * 0.78, hd);
-  shape.lineTo(hw, 0.08);
-  shape.lineTo(hw * 0.64, -hd);
-  shape.lineTo(-hw * 0.64, -hd);
+  shape.moveTo(-hw, 0.14);
+  shape.lineTo(-hw * 0.76, hd);
+  shape.lineTo(hw * 0.76, hd);
+  shape.lineTo(hw, 0.14);
+  shape.lineTo(hw * 0.62, -hd);
+  shape.lineTo(-hw * 0.62, -hd);
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -357,8 +362,8 @@ function createAeroBoxDeckGeometry(segLength: number, width: number, depth: numb
     bevelEnabled: true,
     bevelSegments: 1,
     steps: 1,
-    bevelSize: 0.04,
-    bevelThickness: 0.04,
+    bevelSize: 0.035,
+    bevelThickness: 0.035,
   });
   geo.rotateY(Math.PI / 2);
   geo.translate(-segLength * 0.5, 0, 0);
@@ -367,11 +372,11 @@ function createAeroBoxDeckGeometry(segLength: number, width: number, depth: numb
 }
 
 const CAMERA_PRESETS: Readonly<Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }>> = {
-  FJORD_SPAN: { pos: [-14, 34, 122], target: [0, 21, -2] },
-  PYLON_CROWN: { pos: [-22, 44, 36], target: [-46, 36, 0] },
+  FJORD_SPAN: { pos: [-64, 29, 112], target: [-2, 23, -2] },
+  PYLON_CROWN: { pos: [-16, 44, 34], target: [-46, 36, 0] },
   DECK_ROADWAY: { pos: [-38, 17.8, 4.8], target: [16, 15.6, 0] },
   BOX_CUTAWAY: { pos: [3.2, 15.8, 8.6], target: [0.0, 14.4, -0.35] },
-  SHIP_CHANNEL: { pos: [18, 8.0, 48], target: [-4, 17.0, -2] },
+  SHIP_CHANNEL: { pos: [20, 10.2, 54], target: [-6, 5.0, 26] },
 };
 
 export interface FjordBridgeEngineCallbacks {
@@ -443,6 +448,8 @@ export class FjordBridge3DEngine {
   private readonly heavyPointConvoyGroup = new THREE.Group();
   private readonly cargoShipGroup = new THREE.Group();
   private readonly patrolBoatGroup = new THREE.Group();
+  private readonly wakeMat: THREE.ShaderMaterial;
+  private readonly radarScanners: readonly THREE.Object3D[];
 
   // Instanced traffic
   private readonly truckCabInst: THREE.InstancedMesh;
@@ -479,7 +486,7 @@ export class FjordBridge3DEngine {
     this.state = initialState;
     this.callbacks = callbacks;
 
-    this.camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.4, 1100);
+    this.camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.4, 1400);
     this.camera.position.set(...CAMERA_PRESETS[initialState.cameraPreset].pos);
 
     this.runtime = new StudioStageRuntime({
@@ -487,41 +494,39 @@ export class FjordBridge3DEngine {
       scene: this.scene,
       camera: this.camera,
       hasRaycast: true,
-      enablePostBloomOnHighGpu: true,
-      bloomOptions: { strength: 0.25, radius: 0.42, threshold: 1.06 },
+      enablePostBloomOnHighGpu: false,
       swiftshaderMinFrameIntervalMs: 110,
       swiftshaderMaxDpr: 0.85,
     });
 
     const reg = this.runtime.registry;
 
-    // 1. Diurnal PMREM IBL + Lighting Rig + Horizon-Matched Fog
+    // 1. Diurnal PMREM IBL + Lighting Rig + Crisp Alpine Horizon-Matched Fog
     this.pmrem = new SkyDiurnalPMREM(this.runtime.renderer, 'vernal');
-    this.fog = new THREE.FogExp2('#f39c55', 0.00054);
+    this.fog = new THREE.FogExp2('#c0e2f7', 0.00022);
     this.scene.fog = this.fog;
 
-    this.sunLight = new THREE.DirectionalLight('#ffb464', 2.95);
+    this.sunLight = new THREE.DirectionalLight('#fffaf0', 3.45);
     this.sunLight.castShadow = true;
     const smSize = this.runtime.tierProfile.shadowMapSize;
     this.sunLight.shadow.mapSize.set(smSize, smSize);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 360;
-    this.sunLight.shadow.camera.left = -95;
-    this.sunLight.shadow.camera.right = 95;
-    this.sunLight.shadow.camera.top = 75;
+    this.sunLight.shadow.camera.far = 380;
+    this.sunLight.shadow.camera.left = -105;
+    this.sunLight.shadow.camera.right = 105;
+    this.sunLight.shadow.camera.top = 80;
     this.sunLight.shadow.camera.bottom = -45;
-    this.sunLight.shadow.bias = -0.00045;
+    this.sunLight.shadow.bias = -0.00042;
     this.scene.add(this.sunLight);
 
-    this.moonLight = new THREE.DirectionalLight('#9bb8eb', 0.25);
+    this.moonLight = new THREE.DirectionalLight('#d6ecff', 0.92);
     this.scene.add(this.moonLight);
 
-    this.hemiLight = new THREE.HemisphereLight('#c49888', '#3c342e', 0.84);
+    this.hemiLight = new THREE.HemisphereLight('#bfe0ff', '#3b5568', 1.12);
     this.scene.add(this.hemiLight);
 
-    // 2. Procedural PBR Material Foundry (6 stacks => 20+ unique textures)
-    const concretePbr = createArchitecturalConcretePbr({ size: 512, seed: 211, repeatX: 2, repeatY: 6, registry: reg });
-    const terrainPbr = createTerrainHeightSplatPbr({ size: 512, seed: 917, biome: 'alpine-fjord', repeatX: 3, repeatY: 3, registry: reg });
+    // 2. Procedural PBR Material Foundry (7 stacks => 24+ unique textures)
+    const concretePbr = createNordicConcretePbr(reg);
     const titaniumPbr = createBrushedMetalPbr({ size: 256, seed: 309, preset: 'brushed-titanium', repeatX: 2, repeatY: 2, registry: reg });
     const bronzePbr = createBrushedMetalPbr({ size: 256, seed: 344, preset: 'champagne-gold', repeatX: 2, repeatY: 2, registry: reg });
     const carbonPbr = createForgedCarbonPbr({ size: 256, seed: 512, pattern: 'twill', repeatX: 6, repeatY: 2, registry: reg });
@@ -532,8 +537,8 @@ export class FjordBridge3DEngine {
         map: concretePbr.map,
         normalMap: concretePbr.normalMap,
         roughnessMap: concretePbr.roughnessMap,
-        roughness: 0.84,
-        metalness: 0.05,
+        roughness: 0.72,
+        metalness: 0.06,
       }),
     );
     const titaniumMat = reg.track(
@@ -542,7 +547,7 @@ export class FjordBridge3DEngine {
         normalMap: titaniumPbr.normalMap,
         roughnessMap: titaniumPbr.roughnessMap,
         metalnessMap: titaniumPbr.metalnessMap,
-        roughness: 0.28,
+        roughness: 0.26,
         metalness: 0.88,
       }),
     );
@@ -602,15 +607,6 @@ export class FjordBridge3DEngine {
         metalness: 0.04,
       }),
     );
-    const terrainMat = reg.track(
-      new THREE.MeshStandardMaterial({
-        map: terrainPbr.map,
-        normalMap: terrainPbr.normalMap,
-        roughnessMap: terrainPbr.roughnessMap,
-        roughness: 0.92,
-        metalness: 0.02,
-      }),
-    );
 
     this.lampGlowMat = reg.track(
       new THREE.MeshStandardMaterial({
@@ -646,37 +642,65 @@ export class FjordBridge3DEngine {
       }),
     );
 
-    // 3. Atmospheric Sky Dome (Custom Shader #1 — pinpoint night stars!)
-    this.skyMat = reg.track(createAtmosphericSkyMaterial(0.56));
-    const skyDome = new THREE.Mesh(reg.track(new THREE.SphereGeometry(540, 32, 20)), this.skyMat);
+    // 3. Atmospheric Sky Dome (Custom Shader #1 — Alpine Blue Day + pinpoint night stars!)
+    this.skyMat = reg.track(createAtmosphericSkyMaterial(0.36));
+    const skyDome = new THREE.Mesh(reg.track(new THREE.SphereGeometry(680, 32, 20)), this.skyMat);
     skyDome.frustumCulled = false;
     this.scene.add(skyDome);
 
-    // 4. Deep Nordic Fjord Water — ONLY 2 precise pylon reflection columns aligned to x = +-46!
+    // 4. Deep Glacial Sapphire-Emerald Nordic Fjord Water + Pylon Reflection Columns
     this.waterMat = reg.track(
       createWaterFresnelMaterial({
-        waveScale: 0.26,
-        waveSpeed: 1.05,
-        shorelineZ: -118,
+        waveScale: 0.3,
+        waveSpeed: 1.08,
+        shorelineZ: -124,
         shorelineWidth: 5.5,
         reflectors: [
-          { x: -HALF_SPAN, z: 0, width: 2.1, heightWeight: 1.55, colorHex: '#ffb563' },
-          { x: HALF_SPAN, z: 0, width: 2.1, heightWeight: 1.55, colorHex: '#ffb563' },
+          { x: -HALF_SPAN, z: 0, width: 2.4, heightWeight: 1.65, colorHex: '#d4ecff' },
+          { x: HALF_SPAN, z: 0, width: 2.4, heightWeight: 1.65, colorHex: '#d4ecff' },
         ],
       }),
     );
-    const waterGeo = reg.track(new THREE.PlaneGeometry(920, 720, 96, 64));
+    const waterGeo = reg.track(new THREE.PlaneGeometry(1100, 880, 96, 64));
     waterGeo.rotateX(-Math.PI / 2);
     const waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     waterMesh.position.y = 0;
     this.scene.add(waterMesh);
 
-    // 5. Displaced Nordic Granite Headland Cliffs, Fjord Horizon Peaks & Conifer Forest
-    this.buildFjordTerrainAndCliffs(terrainMat, concreteMat, terrainPbr.heightData, reg);
+    // 5. Snow-Dusted Norwegian Granite Fjord Mountains, Headland Cliffs & Layered Nordic Spruces
+    buildNordicFjordTerrain(this.scene, concreteMat, this.lampGlowMat, DECK_Y, HALF_SPAN, APPROACH_SPAN, reg);
 
-    // 6. Twin Sculpted Diamond/A-Frame Concrete Pylons w/ Chamfered Cutwater Marine Caissons
-    this.buildDiamondPylon(-HALF_SPAN, 'pylon-north', 'North Diamond Pylon', concreteMat, titaniumMat, reg);
-    this.buildDiamondPylon(HALF_SPAN, 'pylon-south', 'South Diamond Pylon', concreteMat, titaniumMat, reg);
+    // 6. Twin Sculpted Architectural A-Frame / Inverted-Y Concrete & Titanium Pylons
+    buildArchitecturalAFramePylon(this.scene, {
+      xPos: -HALF_SPAN,
+      id: 'pylon-north',
+      label: 'North A-Frame Pylon',
+      deckY: DECK_Y,
+      pylonNeckY: PYLON_NECK_Y,
+      pylonTopY: PYLON_TOP_Y,
+      concreteMat,
+      titaniumMat,
+      pylonFloodMat: this.pylonFloodMat,
+      beaconMat: this.beaconMat,
+      lampGlowMat: this.lampGlowMat,
+      pickTargets: this.pickTargets,
+      reg,
+    });
+    buildArchitecturalAFramePylon(this.scene, {
+      xPos: HALF_SPAN,
+      id: 'pylon-south',
+      label: 'South A-Frame Pylon',
+      deckY: DECK_Y,
+      pylonNeckY: PYLON_NECK_Y,
+      pylonTopY: PYLON_TOP_Y,
+      concreteMat,
+      titaniumMat,
+      pylonFloodMat: this.pylonFloodMat,
+      beaconMat: this.beaconMat,
+      lampGlowMat: this.lampGlowMat,
+      pickTargets: this.pickTargets,
+      reg,
+    });
 
     // 7. Instanced Continuous Von Mises Stress Deck (Custom Shader #3) + Approach Viaducts + Lamps
     this.deckStressMat = reg.track(createBridgeStressMaterial());
@@ -721,13 +745,26 @@ export class FjordBridge3DEngine {
     );
     this.buildWindStreamlineRibbons(reg);
 
-    // 11. Animated Instanced Traffic Convoy + 120t Super-Heavy Convoy + Oblique-Heading Cargo Ship
+    // 11. Animated Instanced Traffic Convoy + 120t Super-Heavy Convoy + Flared-Bow Panamax Container Vessel
     const traffic = this.buildTrafficConvoy(reg);
     this.truckCabInst = traffic.truckCabInst;
     this.truckTrailerInst = traffic.truckTrailerInst;
     this.carBodyInst = traffic.carBodyInst;
     this.buildSuperHeavyConvoyMarker(bronzeMat, reg);
-    this.buildCargoShipAndPatrolBoat(titaniumMat, reg);
+    const fleetRefs = buildPanamaxVesselAndPatrolCutter(
+      this.cargoShipGroup,
+      this.patrolBoatGroup,
+      titaniumMat,
+      this.beaconMat,
+      reg,
+    );
+    this.wakeMat = fleetRefs.wakeMat;
+    this.radarScanners = fleetRefs.radarScanners;
+    this.cargoShipGroup.position.set(-12, 0, 26);
+    this.cargoShipGroup.rotation.y = 1.02;
+    this.scene.add(this.cargoShipGroup);
+    this.patrolBoatGroup.position.set(22, 0, -20);
+    this.scene.add(this.patrolBoatGroup);
 
     // 12. OrbitControls + Raycast Input Binding
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
@@ -756,331 +793,6 @@ export class FjordBridge3DEngine {
     this.runtime.start((dt, elapsedSec) => {
       this.onFrame(dt, elapsedSec);
     });
-  }
-
-  // -------------------------------------------------------------------------
-  // Environment: Nordic Granite Headlands, Distant Fjord Ridges & Conifers
-  // -------------------------------------------------------------------------
-
-  private buildFjordTerrainAndCliffs(
-    terrainMat: THREE.MeshStandardMaterial,
-    concreteMat: THREE.MeshStandardMaterial,
-    heightData: Float32Array | undefined,
-    reg: DisposableRegistry,
-  ): void {
-    const sampleH = (u: number, v: number): number => {
-      if (!heightData) return 0.5;
-      const sz = Math.round(Math.sqrt(heightData.length));
-      const ix = ((Math.floor(u * sz) % sz) + sz) % sz;
-      const iy = ((Math.floor(v * sz) % sz) + sz) % sz;
-      return heightData[iy * sz + ix];
-    };
-
-    const abutmentGeo = reg.track(new THREE.BoxGeometry(12, 16, 11));
-    const anchorBlockGeo = reg.track(new THREE.BoxGeometry(7.5, 8.0, 9.2));
-    const abutmentInst = new THREE.InstancedMesh(abutmentGeo, concreteMat, 2);
-    const anchorInst = new THREE.InstancedMesh(anchorBlockGeo, concreteMat, 2);
-    abutmentInst.castShadow = true;
-    abutmentInst.receiveShadow = true;
-    anchorInst.castShadow = true;
-    const dummy = new THREE.Object3D();
-
-    const buildHeadland = (side: -1 | 1, idx: number): void => {
-      const geo = reg.track(new THREE.PlaneGeometry(170, 260, 40, 40));
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position as THREE.BufferAttribute;
-
-      for (let i = 0; i < pos.count; i++) {
-        const lx = pos.getX(i);
-        const lz = pos.getZ(i);
-        const wx = side * 138 + lx;
-        const shoreFactor = Math.max(0, (side * wx - 54) / 68);
-        const hNoise = sampleH((lx + 85) / 170, (lz + 130) / 260);
-        const ridge = Math.pow(Math.min(1.3, shoreFactor), 0.78) * (26 + hNoise * 38);
-        const coastPromontory = Math.exp(-Math.pow(lz / 95, 2)) * 12 * Math.min(1, shoreFactor * 1.5);
-        const roadCorridor = Math.exp(-Math.pow(lz / 5.4, 2)) * Math.min(1, shoreFactor * 2.2);
-        let y = -8.5 + ridge + coastPromontory;
-        if (side * wx > 64 && roadCorridor > 0.1) {
-          y = y * (1 - roadCorridor * 0.82) + (DECK_Y - 0.9) * (roadCorridor * 0.82);
-        }
-        pos.setY(i, y);
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, terrainMat);
-      mesh.position.set(side * 138, 0, 0);
-      mesh.receiveShadow = true;
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-
-      dummy.position.set(side * (HALF_SPAN + APPROACH_SPAN - 1), DECK_Y - 7.5, 0);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      abutmentInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(side * 75, DECK_Y - 3.6, 0);
-      dummy.updateMatrix();
-      anchorInst.setMatrixAt(idx, dummy.matrix);
-    };
-
-    buildHeadland(-1, 0);
-    buildHeadland(1, 1);
-    abutmentInst.instanceMatrix.needsUpdate = true;
-    anchorInst.instanceMatrix.needsUpdate = true;
-    this.scene.add(abutmentInst, anchorInst);
-
-    const buildMountainRange = (centerZ: number, width: number, peakH: number, seedShift: number): void => {
-      const geo = reg.track(new THREE.PlaneGeometry(width, 130, 52, 20));
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const lx = pos.getX(i);
-        const lz = pos.getZ(i);
-        const u = (lx + width * 0.5) / width;
-        const v = (lz + 65) / 130;
-        const h1 = sampleH(u * 2.1 + seedShift, v * 1.4);
-        const fjordNotch = 1.0 - 0.6 * Math.exp(-Math.pow((lx + 10) / 72, 2));
-        const envelopeZ = Math.sin(Math.max(0, Math.min(1, v)) * Math.PI);
-        const y = -6.0 + envelopeZ * fjordNotch * (18.0 + h1 * peakH);
-        pos.setY(i, y);
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, terrainMat);
-      mesh.position.set(0, 0, centerZ);
-      this.scene.add(mesh);
-    };
-
-    buildMountainRange(-210, 680, 76, 0.13);
-    buildMountainRange(245, 640, 56, 0.57);
-
-    const lhBase = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.95, 1.45, 7.2, 12)), concreteMat);
-    lhBase.position.set(-72, 18.5, 22);
-    lhBase.castShadow = true;
-    const lhLantern = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.7, 0.7, 1.4, 12)), this.lampGlowMat);
-    lhLantern.position.set(-72, 22.8, 22);
-    this.scene.add(lhBase, lhLantern);
-
-    // Instanced Multi-Tier Sculpted Nordic Conifer Pines
-    const treeCount = 140;
-    const trunkGeo = reg.track(new THREE.CylinderGeometry(0.14, 0.24, 2.2, 6));
-    const lowerFoliageGeo = reg.track(new THREE.ConeGeometry(1.35, 3.4, 7));
-    const upperFoliageGeo = reg.track(new THREE.ConeGeometry(0.95, 2.8, 7));
-    const trunkMat = reg.track(new THREE.MeshStandardMaterial({ color: '#3b2b20', roughness: 0.92 }));
-    const foliageMat = reg.track(new THREE.MeshStandardMaterial({ color: '#1b3828', roughness: 0.88, metalness: 0.02 }));
-
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-    const lowerInst = new THREE.InstancedMesh(lowerFoliageGeo, foliageMat, treeCount);
-    const upperInst = new THREE.InstancedMesh(upperFoliageGeo, foliageMat, treeCount);
-    lowerInst.castShadow = true;
-    upperInst.castShadow = true;
-
-    for (let i = 0; i < treeCount; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const r1 = ((i * 73 + 19) % 100) / 100;
-      const r2 = ((i * 137 + 43) % 100) / 100;
-      const r3 = ((i * 53 + 11) % 100) / 100;
-      const wx = side * (66 + r1 * 88);
-      let wz = (r2 - 0.5) * 185;
-      if (Math.abs(wz) < 12) wz = wz >= 0 ? wz + 14 : wz - 14;
-      const shoreFactor = Math.max(0, (side * wx - 54) / 68);
-      const estY = Math.max(8, -5.5 + Math.pow(Math.min(1.25, shoreFactor), 0.78) * 35 + Math.exp(-Math.pow(wz / 95, 2)) * 9);
-      const scale = 0.8 + r3 * 1.05;
-
-      dummy.position.set(wx, estY + 1.0 * scale, wz);
-      dummy.rotation.set(0, r2 * Math.PI * 2, 0);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      trunkInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(wx, estY + 2.8 * scale, wz);
-      dummy.updateMatrix();
-      lowerInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(wx, estY + 4.7 * scale, wz);
-      dummy.updateMatrix();
-      upperInst.setMatrixAt(i, dummy.matrix);
-    }
-    trunkInst.instanceMatrix.needsUpdate = true;
-    lowerInst.instanceMatrix.needsUpdate = true;
-    upperInst.instanceMatrix.needsUpdate = true;
-    this.scene.add(trunkInst, lowerInst, upperInst);
-  }
-
-  // -------------------------------------------------------------------------
-  // Sculpted Diamond / A-Frame Pylons + Chamfered Cutwater Marine Caissons & Foam
-  // -------------------------------------------------------------------------
-
-  private buildDiamondPylon(
-    xPos: number,
-    id: string,
-    label: string,
-    concreteMat: THREE.MeshStandardMaterial,
-    titaniumMat: THREE.MeshStandardMaterial,
-    reg: DisposableRegistry,
-  ): void {
-    const group = new THREE.Group();
-    group.position.set(xPos, 0, 0);
-
-    // 3-Tier Chamfered Hexagonal Ice-Breaker Cutwater Marine Caisson (pointed along +-Z fjord current!)
-    const makeCutwaterShape = (rx: number, rz: number, noseZ: number): THREE.Shape => {
-      const s = new THREE.Shape();
-      s.moveTo(0, noseZ); // Front pointed marine ice-breaker prow facing camera/current
-      s.lineTo(rx, rz);
-      s.lineTo(rx, -rz);
-      s.lineTo(0, -noseZ); // Rear pointed cutwater stern
-      s.lineTo(-rx, -rz);
-      s.lineTo(-rx, rz);
-      s.closePath();
-      return s;
-    };
-
-    // Submerged wet-granite plinth tier
-    const wetGraniteMat = reg.track(
-      new THREE.MeshStandardMaterial({ color: '#27323f', roughness: 0.42, metalness: 0.12 }),
-    );
-    const lowerCaissonGeo = reg.track(
-      new THREE.ExtrudeGeometry(makeCutwaterShape(4.6, 5.2, 9.6), {
-        depth: 3.4,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        bevelSize: 0.28,
-        bevelThickness: 0.24,
-      }),
-    );
-    lowerCaissonGeo.rotateX(-Math.PI / 2);
-    const lowerCaisson = new THREE.Mesh(lowerCaissonGeo, wetGraniteMat);
-    lowerCaisson.position.y = -2.2;
-    lowerCaisson.castShadow = true;
-    lowerCaisson.receiveShadow = true;
-    group.add(lowerCaisson);
-
-    // Upper stepped beveled concrete cap pier
-    const upperCaissonGeo = reg.track(
-      new THREE.ExtrudeGeometry(makeCutwaterShape(3.8, 4.5, 8.2), {
-        depth: 2.3,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        bevelSize: 0.22,
-        bevelThickness: 0.22,
-      }),
-    );
-    upperCaissonGeo.rotateX(-Math.PI / 2);
-    const upperCaisson = new THREE.Mesh(upperCaissonGeo, concreteMat);
-    upperCaisson.position.y = 1.1;
-    upperCaisson.castShadow = true;
-    upperCaisson.receiveShadow = true;
-    group.add(upperCaisson);
-
-    // Subtle waterline tidal foam collar hugging the marine cutwater perimeter
-    const foamMat = reg.track(
-      new THREE.MeshBasicMaterial({
-        color: '#dbe9f6',
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-      }),
-    );
-    const foamShape = makeCutwaterShape(5.5, 6.0, 10.9);
-    const foamHole = makeCutwaterShape(4.4, 5.0, 9.2);
-    foamShape.holes.push(foamHole);
-    const foamGeo = reg.track(new THREE.ShapeGeometry(foamShape));
-    foamGeo.rotateX(-Math.PI / 2);
-    const foamRing = new THREE.Mesh(foamGeo, foamMat);
-    foamRing.position.y = 0.12;
-    group.add(foamRing);
-
-    // 4 Inclined diamond concrete legs instanced into 1 InstancedMesh
-    const unitLegGeo = reg.track(new THREE.CylinderGeometry(0.45, 0.58, 1.0, 4));
-    unitLegGeo.rotateY(Math.PI / 4);
-    const legsInst = new THREE.InstancedMesh(unitLegGeo, concreteMat, 4);
-    legsInst.castShadow = true;
-    legsInst.receiveShadow = true;
-    const legSpecs: readonly [THREE.Vector3, THREE.Vector3, number][] = [
-      [new THREE.Vector3(0, 3.1, -5.0), new THREE.Vector3(0, DECK_Y + 0.5, -4.3), 3.0],
-      [new THREE.Vector3(0, 3.1, 5.0), new THREE.Vector3(0, DECK_Y + 0.5, 4.3), 3.0],
-      [new THREE.Vector3(0, DECK_Y + 0.5, -4.3), new THREE.Vector3(0, PYLON_NECK_Y, -0.85), 2.5],
-      [new THREE.Vector3(0, DECK_Y + 0.5, 4.3), new THREE.Vector3(0, PYLON_NECK_Y, 0.85), 2.5],
-    ];
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < legSpecs.length; i++) {
-      const [p0, p1, w] = legSpecs[i];
-      const dir = new THREE.Vector3().subVectors(p1, p0);
-      dummy.position.copy(p0).addScaledVector(dir, 0.5);
-      dummy.quaternion.setFromUnitVectors(UP_AXIS, dir.clone().normalize());
-      dummy.scale.set(w * 1.25, dir.length(), w);
-      dummy.updateMatrix();
-      legsInst.setMatrixAt(i, dummy.matrix);
-    }
-    legsInst.instanceMatrix.needsUpdate = true;
-    group.add(legsInst);
-
-    // Upper needle mast + 2 cross-beams instanced into 1 InstancedMesh
-    const unitBoxGeo = reg.track(new THREE.BoxGeometry(1, 1, 1));
-    const concreteParts = new THREE.InstancedMesh(unitBoxGeo, concreteMat, 3);
-    concreteParts.castShadow = true;
-    concreteParts.receiveShadow = true;
-    const mastH = PYLON_TOP_Y - PYLON_NECK_Y;
-    const partsSpec: readonly [[number, number, number], [number, number, number]][] = [
-      [[0, PYLON_NECK_Y + mastH * 0.5, 0], [2.8, mastH, 2.5]],
-      [[0, DECK_Y - 1.5, 0], [2.9, 1.85, 9.8]],
-      [[0, 29.5, 0], [2.0, 1.45, 5.4]],
-    ];
-    for (let i = 0; i < partsSpec.length; i++) {
-      dummy.position.set(...partsSpec[i][0]);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(...partsSpec[i][1]);
-      dummy.updateMatrix();
-      concreteParts.setMatrixAt(i, dummy.matrix);
-    }
-    concreteParts.instanceMatrix.needsUpdate = true;
-    group.add(concreteParts);
-
-    // Titanium anchorage crown cladding
-    const headHousing = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.05, mastH * 0.82, 2.75)), titaniumMat);
-    headHousing.position.set(0, PYLON_NECK_Y + mastH * 0.52, 0);
-    headHousing.castShadow = true;
-    group.add(headHousing);
-
-    // Lead-Rubber Seismic Bearings
-    const bearingInst = new THREE.InstancedMesh(reg.track(new THREE.CylinderGeometry(0.65, 0.72, 0.76, 12)), titaniumMat, 2);
-    for (let i = 0; i < 2; i++) {
-      dummy.position.set(0, DECK_Y - 0.55, (i === 0 ? -1 : 1) * 2.1);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      bearingInst.setMatrixAt(i, dummy.matrix);
-    }
-    bearingInst.instanceMatrix.needsUpdate = true;
-    bearingInst.userData.pickElement = {
-      id: xPos < 0 ? 'bearing-north' : 'bearing-south',
-      kind: 'bearing',
-      label: xPos < 0 ? 'Seismic LRB Bearing (North)' : 'Seismic LRB Bearing (South)',
-      worldPos: [xPos, DECK_Y - 0.55, 0],
-    } satisfies PickedBridgeElement;
-    group.add(bearingInst);
-    this.pickTargets.push(bearingInst);
-
-    const floodStrip = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.15, 0.55, 2.9)), this.pylonFloodMat);
-    floodStrip.position.set(0, PYLON_NECK_Y + 0.35, 0);
-    group.add(floodStrip);
-
-    const beacon = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.45, 10, 8)), this.beaconMat);
-    beacon.position.set(0, PYLON_TOP_Y + 1.1, 0);
-    group.add(beacon);
-
-    const pickMat = reg.track(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
-    const pickHull = new THREE.Mesh(reg.track(new THREE.BoxGeometry(6.4, PYLON_TOP_Y, 10.4)), pickMat);
-    pickHull.position.set(0, PYLON_TOP_Y * 0.5, 0);
-    pickHull.userData.pickElement = {
-      id,
-      kind: 'pylon',
-      label,
-      worldPos: [xPos, 38, 0],
-    } satisfies PickedBridgeElement;
-    group.add(pickHull);
-    this.pickTargets.push(pickHull);
-
-    this.scene.add(group);
   }
 
   // -------------------------------------------------------------------------
@@ -1312,15 +1024,15 @@ export class FjordBridge3DEngine {
     snappedStubInst: THREE.InstancedMesh;
     cableHitInst: THREE.InstancedMesh;
   } {
-    const unitCylGeo = reg.track(new THREE.CylinderGeometry(0.082, 0.082, 1.0, 6));
+    const unitCylGeo = reg.track(new THREE.CylinderGeometry(0.088, 0.088, 1.0, 6));
     const hitCylGeo = reg.track(new THREE.CylinderGeometry(0.6, 0.6, 1.0, 6));
     const hitMat = reg.track(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
 
     const stayMat = reg.track(
       new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        roughness: 0.28,
-        metalness: 0.84,
+        color: '#f4f8fc',
+        roughness: 0.24,
+        metalness: 0.86,
       }),
     );
     const snappedMat = reg.track(
@@ -1340,7 +1052,7 @@ export class FjordBridge3DEngine {
     this.pickTargets.push(cableHitInst);
 
     // Slim machined anchorage collars (hidden automatically inside open cutaway bay!)
-    const collarGeo = reg.track(new THREE.CylinderGeometry(0.11, 0.14, 0.54, 8));
+    const collarGeo = reg.track(new THREE.CylinderGeometry(0.13, 0.17, 0.62, 8));
     const collarInst = new THREE.InstancedMesh(collarGeo, titaniumMat, STAY_COUNT * 2);
 
     for (let k = 1; k <= STAY_COUNT; k++) {
@@ -1348,8 +1060,8 @@ export class FjordBridge3DEngine {
       const anchorX = -HALF_SPAN + uk * WORLD_SPAN;
       const isNorth = k <= 12;
       const pylonX = isNorth ? -HALF_SPAN : HALF_SPAN;
-      const distNorm = (isNorth ? uk : 1.0 - uk) / 0.48;
-      const pylonAnchorY = PYLON_NECK_Y + 0.8 + distNorm * (PYLON_TOP_Y - PYLON_NECK_Y - 1.8);
+      const saddleIdx = isNorth ? k - 1 : 24 - k;
+      const pylonAnchorY = PYLON_NECK_Y + 1.15 + (saddleIdx / 11) * (PYLON_TOP_Y - PYLON_NECK_Y - 2.35);
 
       this.stayMeta.push({ index: k, anchorX, pylonX, pylonAnchorY });
 
@@ -1364,8 +1076,8 @@ export class FjordBridge3DEngine {
     this.scene.add(stayCableInst, collarInst, snappedStubInst, cableHitInst);
 
     // Backstay cable fans anchoring each pylon crown to headland rock blocks
-    const backstayGeo = reg.track(new THREE.CylinderGeometry(0.095, 0.095, 1.0, 6));
-    const backstayMat = reg.track(new THREE.MeshStandardMaterial({ color: '#c4d1e0', roughness: 0.3, metalness: 0.85 }));
+    const backstayGeo = reg.track(new THREE.CylinderGeometry(0.1, 0.1, 1.0, 6));
+    const backstayMat = reg.track(new THREE.MeshStandardMaterial({ color: '#e2ebf5', roughness: 0.25, metalness: 0.86 }));
     const backstayInst = new THREE.InstancedMesh(backstayGeo, backstayMat, 24);
     const dummy = new THREE.Object3D();
     let bIdx = 0;
@@ -1489,97 +1201,6 @@ export class FjordBridge3DEngine {
     this.scene.add(this.heavyPointConvoyGroup);
   }
 
-  private buildCargoShipAndPatrolBoat(
-    titaniumMat: THREE.MeshStandardMaterial,
-    reg: DisposableRegistry,
-  ): void {
-    // Sculpted Pointed-Bow Nordic Fjord Container Freighter (sailing at oblique 42 deg 3/4 hero angle!)
-    const hullShape = new THREE.Shape();
-    hullShape.moveTo(0, 12.2); // Crisp pointed bow
-    hullShape.quadraticCurveTo(3.0, 7.6, 3.1, 2.4);
-    hullShape.lineTo(3.0, -10.2);
-    hullShape.lineTo(-3.0, -10.2);
-    hullShape.lineTo(-3.1, 2.4);
-    hullShape.quadraticCurveTo(-3.0, 7.6, 0, 12.2);
-
-    const hullGeo = reg.track(
-      new THREE.ExtrudeGeometry(hullShape, { depth: 2.8, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.16, bevelThickness: 0.16 }),
-    );
-    hullGeo.rotateX(-Math.PI / 2);
-    const hullMat = reg.track(new THREE.MeshStandardMaterial({ color: '#1b2738', roughness: 0.42, metalness: 0.52 }));
-    const waterlineMat = reg.track(new THREE.MeshStandardMaterial({ color: '#a32222', roughness: 0.52, metalness: 0.24 }));
-    const whiteMat = reg.track(new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.36, metalness: 0.16 }));
-
-    const hull = new THREE.Mesh(hullGeo, hullMat);
-    hull.position.y = -0.5;
-    hull.castShadow = true;
-    this.cargoShipGroup.add(hull);
-
-    const keelStripe = new THREE.Mesh(reg.track(new THREE.BoxGeometry(6.1, 0.72, 18.2)), waterlineMat);
-    keelStripe.position.set(0, 0.16, -0.8);
-    this.cargoShipGroup.add(keelStripe);
-
-    // Compact rear wheelhouse with glowing bridge windows & radar mast
-    const bridgeHouse = new THREE.Mesh(reg.track(new THREE.BoxGeometry(4.6, 4.4, 3.2)), whiteMat);
-    bridgeHouse.position.set(0, 4.0, -7.4);
-    bridgeHouse.castShadow = true;
-    this.cargoShipGroup.add(bridgeHouse);
-
-    const bridgeWindow = new THREE.Mesh(reg.track(new THREE.BoxGeometry(4.74, 0.62, 0.85)), this.lampGlowMat);
-    bridgeWindow.position.set(0, 5.25, -5.9);
-    this.cargoShipGroup.add(bridgeWindow);
-
-    const radarMast = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.09, 0.16, 2.6, 6)), titaniumMat);
-    radarMast.position.set(0, 7.3, -7.4);
-    this.cargoShipGroup.add(radarMast);
-
-    // 22 Instanced Colorful Nordic Maritime Shipping Containers clearly visible in 3/4 oblique view!
-    const contGeo = reg.track(new THREE.BoxGeometry(1.38, 1.05, 2.85));
-    const contMat = reg.track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.48, metalness: 0.32 }));
-    const contInst = new THREE.InstancedMesh(contGeo, contMat, 22);
-    const contColors = [
-      new THREE.Color('#0284c7'),
-      new THREE.Color('#d97706'),
-      new THREE.Color('#dc2626'),
-      new THREE.Color('#0d9488'),
-      new THREE.Color('#1d4ed8'),
-    ];
-    const dummy = new THREE.Object3D();
-    let ci = 0;
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 3; col++) {
-        const layers = row === 3 ? 1 : 2;
-        for (let ly = 0; ly < layers && ci < 22; ly++) {
-          dummy.position.set((col - 1) * 1.52, 2.75 + ly * 1.08, -3.2 + row * 3.15);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          contInst.setMatrixAt(ci, dummy.matrix);
-          contInst.setColorAt(ci, contColors[(ci * 3 + row) % contColors.length]);
-          ci++;
-        }
-      }
-    }
-    contInst.instanceMatrix.needsUpdate = true;
-    if (contInst.instanceColor) contInst.instanceColor.needsUpdate = true;
-    this.cargoShipGroup.add(contInst);
-
-    // Oblique 42 deg channel heading so pointed bow, hull, colorful containers & stern bridge all shine!
-    this.cargoShipGroup.position.set(-14, 0, 32);
-    this.cargoShipGroup.rotation.y = Math.PI - 0.72;
-    this.scene.add(this.cargoShipGroup);
-
-    const patrolHull = new THREE.Mesh(reg.track(new THREE.ConeGeometry(0.95, 4.6, 6)), whiteMat);
-    patrolHull.rotation.x = Math.PI / 2;
-    patrolHull.scale.set(1, 1, 0.45);
-    patrolHull.position.y = 0.25;
-    const patrolCabin = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.1, 0.78, 1.5)), this.beaconMat);
-    patrolCabin.position.set(0, 0.76, -0.35);
-    this.patrolBoatGroup.add(patrolHull, patrolCabin);
-    this.patrolBoatGroup.position.set(20, 0, -18);
-    this.scene.add(this.patrolBoatGroup);
-  }
-
   // -------------------------------------------------------------------------
   // Public State Updates & Camera Transitions
   // -------------------------------------------------------------------------
@@ -1632,8 +1253,38 @@ export class FjordBridge3DEngine {
   // Atmosphere, Lighting & Static FEA Uniform Sync (called on state mutation)
   // -------------------------------------------------------------------------
 
+  private applyNordicDaylightWaterAndSky(timeSec: number): void {
+    const sk = this.skyMat.uniforms;
+    sk.uTime.value = timeSec;
+    (sk.uSunDirection.value as THREE.Vector3).set(...DAYLIGHT_SUN_DIR);
+    (sk.uSunColor.value as THREE.Color).set('#fff8ea');
+    (sk.uZenithColor.value as THREE.Color).set('#0e428c');
+    (sk.uMidSkyColor.value as THREE.Color).set('#408ad6');
+    (sk.uHorizonColor.value as THREE.Color).set('#c0e2f7');
+    (sk.uCloudTint.value as THREE.Color).set('#ffffff');
+    sk.uCloudCoverage.value = 0.34;
+    sk.uStarVisibility.value = 0.0;
+    sk.uGoldenFactor.value = 0.0;
+    sk.uCityGlowIntensity.value = 0.0;
+
+    const wu = this.waterMat.uniforms;
+    (wu.uSunDirection.value as THREE.Vector3).set(...DAYLIGHT_SUN_DIR);
+    (wu.uSunColor.value as THREE.Color).set('#fff9ec');
+    (wu.uHorizonColor.value as THREE.Color).set('#b8dcf5');
+    (wu.uZenithColor.value as THREE.Color).set('#0b3b82');
+    (wu.uWaterDeepColor.value as THREE.Color).set('#032242');
+    (wu.uWaterShallowColor.value as THREE.Color).set('#09707d');
+    wu.uSpecularGlitter.value = 1.68;
+    wu.uFogDensity.value = 0.0002;
+    wu.uNightFactor.value = 0.0;
+    const refCols = wu.uReflectorColors.value as THREE.Color[];
+    if (refCols[0]) refCols[0].set('#d4ecff');
+    if (refCols[1]) refCols[1].set('#d4ecff');
+  }
+
   private applyAtmosphereAndLighting(timeSec: number): void {
     const hours = this.state.timeOfDayHours;
+    const isDaylight = this.state.lightingPreset === 'daylight';
     const isStorm = this.state.lightingPreset === 'storm';
     const atm = this.pmrem.applyToScene(this.scene, this.runtime.renderer, hours, 'vernal', {
       sunLight: this.sunLight,
@@ -1643,41 +1294,73 @@ export class FjordBridge3DEngine {
       sunDistance: 165,
     });
 
-    if (isStorm) {
+    if (isDaylight) {
+      // Crisp Norwegian Hardanger / Millau Alpine Blue 10:30 Daylight Rig
+      this.sunLight.position.set(DAYLIGHT_SUN_DIR[0] * 175, DAYLIGHT_SUN_DIR[1] * 175, DAYLIGHT_SUN_DIR[2] * 175);
+      this.sunLight.color.set('#fffaf0');
+      this.sunLight.intensity = 3.45;
+      // Repurpose secondary directional light as cool glacial sky bounce illuminating camera-facing bevels
+      this.moonLight.position.set(
+        DAYLIGHT_BOUNCE_DIR[0] * 165,
+        DAYLIGHT_BOUNCE_DIR[1] * 165,
+        DAYLIGHT_BOUNCE_DIR[2] * 165,
+      );
+      this.moonLight.color.set('#d8edff');
+      this.moonLight.intensity = 0.96;
+      this.hemiLight.color.set('#bfe0ff');
+      this.hemiLight.groundColor.set('#3b5568');
+      this.hemiLight.intensity = 1.12;
+      this.fog.color.set('#c0e2f7');
+      this.fog.density = 0.00022;
+      this.scene.environmentIntensity = 1.15;
+      this.runtime.renderer.toneMappingExposure = 1.06;
+      this.applyNordicDaylightWaterAndSky(timeSec);
+    } else if (isStorm) {
       this.sunLight.intensity *= 0.45;
       this.hemiLight.color.set('#64748b');
       this.hemiLight.groundColor.set('#1e293b');
       this.hemiLight.intensity = 0.88;
       this.fog.color.set('#475569');
-      this.fog.density = 0.00125;
+      this.fog.density = 0.00115;
       this.scene.environmentIntensity = 0.72;
       this.skyMat.uniforms.uCloudCoverage.value = 0.96;
       (this.skyMat.uniforms.uHorizonColor.value as THREE.Color).set('#526378');
       (this.skyMat.uniforms.uMidSkyColor.value as THREE.Color).set('#344254');
       (this.skyMat.uniforms.uZenithColor.value as THREE.Color).set('#1e293b');
       (this.waterMat.uniforms.uHorizonColor.value as THREE.Color).set('#526378');
-      (this.waterMat.uniforms.uWaterDeepColor.value as THREE.Color).set('#0b1929');
-      (this.waterMat.uniforms.uWaterShallowColor.value as THREE.Color).set('#1e384b');
-      this.waterMat.uniforms.uFogDensity.value = 0.00125;
+      (this.waterMat.uniforms.uWaterDeepColor.value as THREE.Color).set('#081a2b');
+      (this.waterMat.uniforms.uWaterShallowColor.value as THREE.Color).set('#163b4e');
+      this.waterMat.uniforms.uFogDensity.value = 0.00115;
+      const refCols = this.waterMat.uniforms.uReflectorColors.value as THREE.Color[];
+      if (refCols[0]) refCols[0].set('#94a3b8');
+      if (refCols[1]) refCols[1].set('#94a3b8');
     } else {
-      this.skyMat.uniforms.uCloudCoverage.value = this.state.lightingPreset === 'daylight' ? 0.42 : 0.6;
+      this.skyMat.uniforms.uCloudCoverage.value = 0.56;
       updateSkyUniforms(this.skyMat, atm, timeSec);
       updateWaterUniforms(this.waterMat, atm, timeSec);
+      const refCols = this.waterMat.uniforms.uReflectorColors.value as THREE.Color[];
+      if (refCols[0]) refCols[0].set('#ffb563');
+      if (refCols[1]) refCols[1].set('#ffb563');
     }
 
+    const activeSunDir = isDaylight ? DAYLIGHT_SUN_DIR : atm.sunDirection;
+    const activeSunHex = isDaylight ? '#fffaf0' : isStorm ? '#94a3b8' : atm.sunColorHex;
+    const activeAmbHex = isDaylight ? '#c4e0f8' : isStorm ? '#64748b' : atm.ambientSkyHex;
+
     const su = this.deckStressMat.uniforms;
-    (su.uSunDirection.value as THREE.Vector3).set(atm.sunDirection[0], atm.sunDirection[1], atm.sunDirection[2]);
-    (su.uSunColor.value as THREE.Color).set(isStorm ? '#94a3b8' : atm.sunColorHex);
-    (su.uAmbientColor.value as THREE.Color).set(isStorm ? '#64748b' : atm.ambientSkyHex);
+    (su.uSunDirection.value as THREE.Vector3).set(activeSunDir[0], activeSunDir[1], activeSunDir[2]);
+    (su.uSunColor.value as THREE.Color).set(activeSunHex);
+    (su.uAmbientColor.value as THREE.Color).set(activeAmbHex);
 
     const cu = this.cutawayMat.uniforms;
-    (cu.uSunDirection.value as THREE.Vector3).set(atm.sunDirection[0], atm.sunDirection[1], atm.sunDirection[2]);
-    (cu.uSunColor.value as THREE.Color).set(isStorm ? '#cbd5e1' : atm.sunColorHex);
-    (cu.uAmbientColor.value as THREE.Color).set(isStorm ? '#64748b' : atm.ambientSkyHex);
+    (cu.uSunDirection.value as THREE.Vector3).set(activeSunDir[0], activeSunDir[1], activeSunDir[2]);
+    (cu.uSunColor.value as THREE.Color).set(isStorm ? '#cbd5e1' : activeSunHex);
+    (cu.uAmbientColor.value as THREE.Color).set(activeAmbHex);
 
-    const nightBoost = atm.nightFactor * 2.4 + atm.goldenFactor * 0.95 + (isStorm ? 0.85 : 0.0);
-    this.lampGlowMat.emissiveIntensity = 0.65 + nightBoost * 1.45;
-    this.pylonFloodMat.emissiveIntensity = 0.35 + atm.nightFactor * 2.8 + atm.goldenFactor * 0.75;
+    const nightBoost = isDaylight ? 0.0 : atm.nightFactor * 2.4 + atm.goldenFactor * 0.95 + (isStorm ? 0.85 : 0.0);
+    this.lampGlowMat.emissiveIntensity = isDaylight ? 0.45 : 0.65 + nightBoost * 1.45;
+    this.pylonFloodMat.emissiveIntensity = isDaylight ? 0.25 : 0.35 + atm.nightFactor * 2.8 + atm.goldenFactor * 0.75;
+    this.wakeMat.uniforms.uOpacity.value = isDaylight ? 0.86 : isStorm ? 0.68 : 0.55;
 
     const key = `${this.state.lightingPreset}|${hours.toFixed(1)}`;
     if (key !== this.lastLightingKey) {
@@ -2084,31 +1767,38 @@ export class FjordBridge3DEngine {
     this.truckTrailerInst.instanceMatrix.needsUpdate = true;
     this.carBodyInst.instanceMatrix.needsUpdate = true;
 
-    // 5. Passing Oblique-Course Nordic Cargo Ship & Patrol Boat + Synced Kelvin Wakes
-    // Ship glides obliquely across channel (dir = (+sin(0.72), -cos(0.72)) = (+0.659, -0.752))
-    const shipTravel = (animSec * 1.45) % 88;
-    const shipX = -18 + shipTravel * 0.659;
-    const shipZ = 34 - shipTravel * 0.752;
-    this.cargoShipGroup.position.set(shipX, Math.sin(animSec * 1.2) * 0.09, shipZ);
-    this.cargoShipGroup.rotation.z = Math.sin(animSec * 0.9) * 0.025;
-    const shipWakeAngle = Math.atan2(-0.752, 0.659);
+    // 5. Passing 3/4 Bow-Quarter Flared-Bow Panamax Container Vessel & Pilot Cutter + Synced Wakes
+    // Ship glides out from under bridge toward camera-right foreground (rotation.y = 1.02 -> dir = (+0.852, +0.523))
+    const shipTravel = (animSec * 0.95 + 12.0) % 86;
+    const shipX = -25 + shipTravel * 0.852;
+    const shipZ = 18 + shipTravel * 0.523;
+    this.cargoShipGroup.position.set(shipX, Math.sin(animSec * 1.15) * 0.08, shipZ);
+    this.cargoShipGroup.rotation.z = Math.sin(animSec * 0.85) * 0.02;
+    const shipWakeAngle = Math.atan2(0.523, 0.852);
+
+    this.wakeMat.uniforms.uTime.value = animSec;
+    for (let r = 0; r < this.radarScanners.length; r++) {
+      this.radarScanners[r].rotation.y = animSec * (2.6 + r * 1.15);
+    }
 
     const patrolZ = -34 + ((animSec * 2.2) % 86);
-    this.patrolBoatGroup.position.set(20, Math.sin(animSec * 2.2) * 0.08, patrolZ);
+    this.patrolBoatGroup.position.set(22, Math.sin(animSec * 2.2) * 0.08, patrolZ);
 
     const atm = evaluateDiurnalAtmosphere(this.state.timeOfDayHours, 'vernal');
     this.waterMat.uniforms.uWaveSpeed.value = 0.72 + (this.state.request.windSpeedMs / 55.0) * 1.15;
     updateWaterUniforms(this.waterMat, atm, animSec, [
-      [shipX, shipZ, shipWakeAngle, 1.0],
-      [20, patrolZ, Math.PI * 0.5, 0.58],
+      [shipX, shipZ, shipWakeAngle, 1.05],
+      [22, patrolZ, Math.PI * 0.5, 0.42],
     ]);
-    if (this.state.lightingPreset !== 'storm') {
-      updateSkyUniforms(this.skyMat, atm, animSec);
-    } else {
+    if (this.state.lightingPreset === 'daylight') {
+      this.applyNordicDaylightWaterAndSky(animSec);
+    } else if (this.state.lightingPreset === 'storm') {
       this.skyMat.uniforms.uTime.value = animSec;
       (this.waterMat.uniforms.uHorizonColor.value as THREE.Color).set('#526378');
-      (this.waterMat.uniforms.uWaterDeepColor.value as THREE.Color).set('#0b1929');
-      (this.waterMat.uniforms.uWaterShallowColor.value as THREE.Color).set('#1e384b');
+      (this.waterMat.uniforms.uWaterDeepColor.value as THREE.Color).set('#081a2b');
+      (this.waterMat.uniforms.uWaterShallowColor.value as THREE.Color).set('#163b4e');
+    } else {
+      updateSkyUniforms(this.skyMat, atm, animSec);
     }
 
     // 6. Throttled HUD projection telemetry

@@ -115,3 +115,15 @@ export {
   type ProjectedCalloutPin,
   type CalloutFilterState,
 } from './spatialToolsOverlay';
+
+export {
+  createNordicConcretePbr,
+  createNordicGraniteStrataPbr,
+  createCorrugatedContainerPbr,
+  createGlacialWakeMaterial,
+  buildNordicFjordTerrain,
+  buildArchitecturalAFramePylon,
+  buildPanamaxVesselAndPatrolCutter,
+  type PylonBuildConfig,
+  type MarineFleetRefs,
+} from './nordicFjordAssets';
