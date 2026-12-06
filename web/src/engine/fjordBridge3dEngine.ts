@@ -495,8 +495,8 @@ export class FjordBridge3DEngine {
       camera: this.camera,
       hasRaycast: true,
       enablePostBloomOnHighGpu: false,
-      swiftshaderMinFrameIntervalMs: 110,
-      swiftshaderMaxDpr: 0.85,
+      swiftshaderMinFrameIntervalMs: 165,
+      swiftshaderMaxDpr: 0.62,
     });
 
     const reg = this.runtime.registry;
@@ -1885,8 +1885,15 @@ export class FjordBridge3DEngine {
     return null;
   }
 
+  private lastHoverRaycastMs = 0;
+
   private readonly handlePointerMove = (e: PointerEvent): void => {
     if (this.disposed) return;
+    // Skip raycast completely while orbiting/dragging and throttle hover checks to ~18Hz
+    if (e.buttons !== 0) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastHoverRaycastMs < 55) return;
+    this.lastHoverRaycastMs = nowMs;
     const hit = this.raycastAtClientPos(e.clientX, e.clientY);
 
     // Live rubber-band 3D Measurement Ruler preview while drafting second endpoint
