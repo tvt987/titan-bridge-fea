@@ -1,5 +1,14 @@
 import type { BridgeAnalysisRequest } from './structuralFea';
 
+export type LightingPreset = 'golden' | 'storm' | 'daylight' | 'night';
+
+export const LIGHTING_PRESET_HOURS: Readonly<Record<LightingPreset, number>> = {
+  daylight: 10.5,
+  golden: 17.25,
+  storm: 14.4,
+  night: 20.5,
+};
+
 export type BridgeScenarioPhaseId = 'ambient' | 'heavy-convoy' | 'storm-gust' | 'drone-scan';
 
 export type EngineerActivityMode = 'calibrating' | 'tracking-convoy' | 'wind-bracing' | 'logging-lidar';

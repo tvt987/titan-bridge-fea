@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   analyzeBridge,
   DEFAULT_BRIDGE_REQUEST,
@@ -18,17 +28,18 @@ import {
   applyPhaseToBridgeRequest,
   createInitialBridgeDirectorState,
   getBridgeScenarioSpec,
+  LIGHTING_PRESET_HOURS,
   selectBridgePhase,
   toggleBridgeAutoCycle,
   type BridgeDirectorState,
   type BridgeScenarioPhaseId,
+  type LightingPreset,
 } from './engine/bridgeActivityDirector';
-import { LIGHTING_PRESET_HOURS } from './engine/fjordBridge3dEngine';
+import { BridgeAudioFoley } from './engines/bridgeAudioFoley';
 import type {
   CameraPreset,
   FieldOverlayMode,
   InteractionTool,
-  LightingPreset,
   PickedBridgeElement,
 } from './components/Bridge3DViewport';
 import type { DrawerModuleKey } from './components/SolverDrawer';
@@ -71,6 +82,9 @@ export default function App() {
   const [director, setDirector] = useState<BridgeDirectorState>(() =>
     createInitialBridgeDirectorState('ambient', false),
   );
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [cameraResetToken, setCameraResetToken] = useState<number>(0);
 
   // Interactive Selection, Tree, Drawer & Transient Scrubber
@@ -88,17 +102,53 @@ export default function App() {
   const [transientTimeSec, setTransientTimeSec] = useState<number>(18.0);
   const [transientPlaying, setTransientPlaying] = useState<boolean>(false);
   const [printReportOpen, setPrintReportOpen] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
+  const audioFoleyRef = useRef<BridgeAudioFoley | null>(null);
+
   const t = TRANSLATIONS[locale];
-  const analysis = useMemo(() => analyzeBridge(request), [request]);
-  const transientHistory = useMemo(() => runTransientHistory(request, 60, 121), [request]);
+  // Wave 19A: Defer non-urgent analytical FEA & transient recomputation so slider INP stays <16ms
+  const deferredRequest = useDeferredValue(request);
+  const analysis = useMemo(() => analyzeBridge(deferredRequest), [deferredRequest]);
+  const transientHistory = useMemo(() => runTransientHistory(deferredRequest, 60, 121), [deferredRequest]);
+
+  // Wave 19C: Opt-in Procedural Web Audio Nordic Fjord Bridge Foley (muted by default!)
+  useEffect(() => {
+    const foley = new BridgeAudioFoley((status) => {
+      setSoundEnabled(status.enabled);
+    });
+    audioFoleyRef.current = foley;
+    return () => {
+      foley.dispose();
+      audioFoleyRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    audioFoleyRef.current?.updateTelemetry({
+      windSpeedMs: deferredRequest.windSpeedMs,
+      activeTwistDeg: analysis.activeTwistDeg,
+      maxVonMisesMpa: analysis.maxVonMisesMpa,
+      steelYieldMpa: deferredRequest.steelYieldMpa,
+      cablePretensionFactor: deferredRequest.cablePretensionFactor,
+      snappedCableCount: deferredRequest.snappedCableIndices.length,
+      pointLoadMassTons: deferredRequest.pointLoadMassTons,
+      phase: director.activePhase,
+    });
+  }, [deferredRequest, analysis, director.activePhase, soundEnabled]);
+
+  useEffect(() => {
+    audioFoleyRef.current?.setExternalSilence(docsOpen || printReportOpen);
+  }, [docsOpen, printReportOpen]);
 
   // Transient time-history playback tick (when user presses Play in bottom scrubber)
   useEffect(() => {
     if (!transientPlaying) return;
     const timer = window.setInterval(() => {
-      setTransientTimeSec((prev) => (prev + 0.5 > 60 ? 0 : Number((prev + 0.5).toFixed(1))));
+      startTransition(() => {
+        setTransientTimeSec((prev) => (prev + 0.5 > 60 ? 0 : Number((prev + 0.5).toFixed(1))));
+      });
     }, 120);
     return () => window.clearInterval(timer);
   }, [transientPlaying]);
@@ -107,14 +157,17 @@ export default function App() {
   useEffect(() => {
     if (!director.autoCycle || motionPaused) return;
     const timer = window.setInterval(() => {
-      setDirector((prev) => {
-        const next = advanceBridgeDirector(prev, 1.0, 1.0);
-        if (next.activePhase !== prev.activePhase) {
-          const spec = getBridgeScenarioSpec(next.activePhase);
-          setRequest((reqPrev) => applyPhaseToBridgeRequest(reqPrev, next.activePhase));
-          setShowWindRibbons(spec.showWindRibbons);
-        }
-        return next;
+      startTransition(() => {
+        setDirector((prev) => {
+          const next = advanceBridgeDirector(prev, 1.0, 1.0);
+          if (next.activePhase !== prev.activePhase) {
+            const spec = getBridgeScenarioSpec(next.activePhase);
+            setRequest((reqPrev) => applyPhaseToBridgeRequest(reqPrev, next.activePhase));
+            setShowWindRibbons(spec.showWindRibbons);
+            audioFoleyRef.current?.playTelemetryChime('phase');
+          }
+          return next;
+        });
       });
     }, 1000);
     return () => window.clearInterval(timer);
@@ -138,11 +191,12 @@ export default function App() {
       if (action) {
         if (action.type === 'tab') {
           setDrawerCollapsed(false);
-          setActiveModule(modOrder[action.index]);
+          startTransition(() => setActiveModule(modOrder[action.index]));
         } else if (action.type === 'togglePause') {
           e.preventDefault();
           setMotionPaused((prev) => !prev);
         } else if (action.type === 'resetCamera') {
+          setTourActive(false);
           setCameraPreset('FJORD_SPAN');
           setCameraResetToken((prev) => prev + 1);
         } else if (action.type === 'toggleLang') {
@@ -158,10 +212,10 @@ export default function App() {
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === '5') {
           setDrawerCollapsed(false);
-          setActiveModule('optimizer');
+          startTransition(() => setActiveModule('optimizer'));
         } else if (e.key === '6') {
           setDrawerCollapsed(false);
-          setActiveModule('export');
+          startTransition(() => setActiveModule('export'));
         } else if (e.key === 'c' || e.key === 'C') {
           setCutawayEnabled((prev) => !prev);
         }
@@ -176,22 +230,55 @@ export default function App() {
   }, []);
 
   const handleSelectLighting = useCallback((preset: LightingPreset) => {
-    setLightingPreset(preset);
-    setTimeOfDayHours(LIGHTING_PRESET_HOURS[preset]);
+    startTransition(() => {
+      setLightingPreset(preset);
+      setTimeOfDayHours(LIGHTING_PRESET_HOURS[preset]);
+    });
   }, []);
 
   const handleSelectScenarioPhase = useCallback((phase: BridgeScenarioPhaseId) => {
     const spec = getBridgeScenarioSpec(phase);
-    setDirector((prev) => selectBridgePhase(prev, phase));
-    setRequest((prev) => applyPhaseToBridgeRequest(prev, phase));
-    setShowWindRibbons(spec.showWindRibbons);
+    startTransition(() => {
+      setDirector((prev) => selectBridgePhase(prev, phase));
+      setRequest((prev) => applyPhaseToBridgeRequest(prev, phase));
+      setShowWindRibbons(spec.showWindRibbons);
+    });
+    audioFoleyRef.current?.playTelemetryChime('phase');
   }, []);
 
   const handleToggleScenarioAutoCycle = useCallback(() => {
     setDirector((prev) => toggleBridgeAutoCycle(prev));
   }, []);
 
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setCutawayEnabled(false);
+        setMotionPaused(false);
+        setTourStopIndex(0);
+        audioFoleyRef.current?.playTelemetryChime('tour');
+      }
+      return next;
+    });
+  }, []);
+
+  const handleTourStopChange = useCallback((stopIndex: number) => {
+    setTourStopIndex(stopIndex);
+    audioFoleyRef.current?.playTelemetryChime('tour');
+  }, []);
+
+  const handleTourInterrupted = useCallback(() => {
+    setTourActive(false);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const next = audioFoleyRef.current?.toggle() ?? false;
+    setSoundEnabled(next);
+  }, []);
+
   const handleToggleCutaway = useCallback(() => {
+    setTourActive(false);
     setCutawayEnabled((prev) => {
       const next = !prev;
       setCameraPreset(next ? 'BOX_CUTAWAY' : 'FJORD_SPAN');
@@ -200,20 +287,23 @@ export default function App() {
   }, []);
 
   const handleToggleCableSnap = useCallback((cableIndex: number) => {
-    setRequest((prev) => {
-      const exists = prev.snappedCableIndices.includes(cableIndex);
-      if (exists) {
+    startTransition(() => {
+      setRequest((prev) => {
+        const exists = prev.snappedCableIndices.includes(cableIndex);
+        if (exists) {
+          return {
+            ...prev,
+            snappedCableIndices: prev.snappedCableIndices.filter((c) => c !== cableIndex),
+          };
+        }
+        if (prev.snappedCableIndices.length >= 6) return prev;
         return {
           ...prev,
-          snappedCableIndices: prev.snappedCableIndices.filter((c) => c !== cableIndex),
+          snappedCableIndices: [...prev.snappedCableIndices, cableIndex].sort((a, b) => a - b),
         };
-      }
-      if (prev.snappedCableIndices.length >= 6) return prev;
-      return {
-        ...prev,
-        snappedCableIndices: [...prev.snappedCableIndices, cableIndex].sort((a, b) => a - b),
-      };
+      });
     });
+    audioFoleyRef.current?.playTelemetryChime('alert');
   }, []);
 
   const handlePick3DElement = useCallback(
@@ -225,22 +315,26 @@ export default function App() {
       }
       if (interactionTool === 'drop-convoy' && el.spanRatio !== undefined) {
         const clamped = Math.min(0.92, Math.max(0.08, Number(el.spanRatio.toFixed(2))));
-        setRequest((prev) => ({
-          ...prev,
-          pointLoadMassTons: prev.pointLoadMassTons > 0 ? prev.pointLoadMassTons : 120,
-          pointLoadPositionRatio: clamped,
-        }));
+        startTransition(() => {
+          setRequest((prev) => ({
+            ...prev,
+            pointLoadMassTons: prev.pointLoadMassTons > 0 ? prev.pointLoadMassTons : 120,
+            pointLoadPositionRatio: clamped,
+          }));
+        });
+        audioFoleyRef.current?.playTelemetryChime('alert');
         return;
       }
       if (el.kind === 'tmd') {
+        setTourActive(false);
         setCutawayEnabled(true);
         setCameraPreset('BOX_CUTAWAY');
         setDrawerCollapsed(false);
-        setActiveModule('retrofit');
+        startTransition(() => setActiveModule('retrofit'));
       } else if (el.kind === 'cable' && el.index !== undefined) {
         // Direct click on cable in inspect mode focuses & opens faults drawer so user can immediately snap/inspect
         setDrawerCollapsed(false);
-        setActiveModule('faults');
+        startTransition(() => setActiveModule('faults'));
       }
     },
     [interactionTool, handleToggleCableSnap],
@@ -249,26 +343,30 @@ export default function App() {
   const handleSelectTreeElement = useCallback((id: string, worldPos?: readonly [number, number, number]) => {
     setSelectedElementId(id);
     if (worldPos) {
+      setTourActive(false);
       setFocusTargetRequest({ worldPos, token: Date.now() });
     }
   }, []);
 
   const handleApplyPreset = useCallback((presetKey: keyof typeof SCENARIO_PRESETS) => {
     const p = SCENARIO_PRESETS[presetKey];
-    setRequest((prev) => ({
-      ...prev,
-      windSpeedMs: p.windSpeedMs,
-      truckConvoyCount: p.truckConvoyCount,
-      truckMassTons: p.truckMassTons,
-      tmdEnabled: p.tmdEnabled,
-      tmdMassRatio: p.tmdMassRatio,
-      snappedCableIndices: [...p.snappedCableIndices],
-      pointLoadMassTons: p.pointLoadMassTons,
-      pointLoadPositionRatio: p.pointLoadPositionRatio,
-      seismicPgaG: p.seismicPgaG,
-      cfrpRetrofit: p.cfrpRetrofit,
-      cablePretensionFactor: p.cablePretensionFactor,
-    }));
+    startTransition(() => {
+      setRequest((prev) => ({
+        ...prev,
+        windSpeedMs: p.windSpeedMs,
+        truckConvoyCount: p.truckConvoyCount,
+        truckMassTons: p.truckMassTons,
+        tmdEnabled: p.tmdEnabled,
+        tmdMassRatio: p.tmdMassRatio,
+        snappedCableIndices: [...p.snappedCableIndices],
+        pointLoadMassTons: p.pointLoadMassTons,
+        pointLoadPositionRatio: p.pointLoadPositionRatio,
+        seismicPgaG: p.seismicPgaG,
+        cfrpRetrofit: p.cfrpRetrofit,
+        cablePretensionFactor: p.cablePretensionFactor,
+      }));
+    });
+    audioFoleyRef.current?.playTelemetryChime('phase');
   }, []);
 
   const handleDownloadJson = useCallback(() => {
@@ -360,9 +458,32 @@ export default function App() {
           <span className={`cmd-status-pill status-${analysis.status.toLowerCase()}`}>
             {t.statusLabels[analysis.status]}
           </span>
-          <Suspense fallback={null}>
-            <ProjectDocsDrawer locale={locale} />
-          </Suspense>
+          <button
+            type="button"
+            className={`cmd-docs-btn ${docsOpen ? 'active' : ''}`}
+            data-testid="project-docs-launcher"
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+            onClick={() => setDocsOpen((prev) => !prev)}
+          >
+            <svg viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
+              <path
+                d="M3.5 2.5h7.2l3.8 3.8v9.2a.8.8 0 0 1-.8.8H3.5a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M10.7 2.5v3.8h3.8M5.6 9.6h6.4M5.6 12.4h4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{locale === 'vi' ? 'Tài Liệu Dự Án' : 'Docs & Tech'}</span>
+          </button>
           <button
             type="button"
             className={`cmd-util-btn ${shortcutsOpen ? 'active' : ''}`}
@@ -404,11 +525,12 @@ export default function App() {
             onSelectElement={handleSelectTreeElement}
             onToggleCableSnap={handleToggleCableSnap}
             onFocusCutawayTmd={() => {
+              setTourActive(false);
               setSelectedElementId('tmd-chamber');
               setCutawayEnabled(true);
               setCameraPreset('BOX_CUTAWAY');
               setDrawerCollapsed(false);
-              setActiveModule('retrofit');
+              startTransition(() => setActiveModule('retrofit'));
             }}
             t={t}
           />
@@ -417,7 +539,7 @@ export default function App() {
         <div className="cae-center-column">
           <Suspense fallback={<div className="cae-viewport-loading mono">{t.viewport.loading3d}</div>}>
             <Bridge3DViewport
-              request={request}
+              request={deferredRequest}
               analysis={analysis}
               cameraPreset={cameraPreset}
               lightingPreset={lightingPreset}
@@ -433,13 +555,21 @@ export default function App() {
               interactionTool={interactionTool}
               scenarioPhase={director.activePhase}
               scenarioAutoCycle={director.autoCycle}
+              tourActive={tourActive}
+              tourStopIndex={tourStopIndex}
+              soundEnabled={soundEnabled}
               cameraResetToken={cameraResetToken}
               focusTargetRequest={focusTargetRequest}
               onCameraPresetChange={(preset) => {
+                setTourActive(false);
                 setCameraPreset(preset);
                 if (preset === 'BOX_CUTAWAY') setCutawayEnabled(true);
               }}
               onToggleMotionPaused={() => setMotionPaused((prev) => !prev)}
+              onToggleTour={handleToggleTour}
+              onTourStopChange={handleTourStopChange}
+              onTourInterrupted={handleTourInterrupted}
+              onToggleSound={handleToggleSound}
               onSelectScenarioPhase={handleSelectScenarioPhase}
               onToggleScenarioAutoCycle={handleToggleScenarioAutoCycle}
               onPickElement={handlePick3DElement}
@@ -462,7 +592,7 @@ export default function App() {
               onTogglePlay={() => setTransientPlaying((prev) => !prev)}
               onTimeChange={(val) => {
                 setTransientPlaying(false);
-                setTransientTimeSec(val);
+                startTransition(() => setTransientTimeSec(val));
               }}
               t={t}
             />
@@ -474,7 +604,7 @@ export default function App() {
             collapsed={drawerCollapsed}
             onToggleCollapse={() => setDrawerCollapsed((prev) => !prev)}
             activeModule={activeModule}
-            onModuleChange={setActiveModule}
+            onModuleChange={(mod) => startTransition(() => setActiveModule(mod))}
             request={request}
             analysis={analysis}
             transientHistory={transientHistory}
@@ -483,9 +613,9 @@ export default function App() {
             cutawayStationRatio={cutawayStationRatio}
             showWindRibbons={showWindRibbons}
             apiMode={apiMode}
-            onFieldModeChange={setFieldMode}
+            onFieldModeChange={(mode) => startTransition(() => setFieldMode(mode))}
             onToggleCutaway={handleToggleCutaway}
-            onCutawayStationChange={setCutawayStationRatio}
+            onCutawayStationChange={(val) => startTransition(() => setCutawayStationRatio(val))}
             onToggleWindRibbons={() => setShowWindRibbons((prev) => !prev)}
             onUpdateRequest={updateRequest}
             onApplyPreset={handleApplyPreset}
@@ -509,6 +639,18 @@ export default function App() {
           />
         </Suspense>
       </main>
+
+      {/* Lazy-Loaded Project Documentation Dossier (0 KB fetched until user clicks Docs!) */}
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            locale={locale}
+            defaultOpen
+            hideLauncher
+            onRequestClose={() => setDocsOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Branded A4 Print/PDF Inspection Dossier Modal */}
       {printReportOpen && (

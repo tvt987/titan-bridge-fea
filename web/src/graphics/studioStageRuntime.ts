@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -124,7 +120,7 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     enableBloom: true,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
@@ -214,8 +210,8 @@ export interface HalfResBloomOptions {
 }
 
 /**
- * Optional half-resolution (0.5x) selective HDR bloom pipeline for hardware GPUs.
- * Never instantiate on balanced-swiftshader tier (native GLSL glow provides parity).
+ * Optional lazy half-resolution (0.5x) selective HDR bloom pipeline for discrete hardware GPUs.
+ * Dynamically imports postprocessing passes on demand and is bypassed on SwiftShader & integrated GPUs.
  */
 export function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
@@ -224,36 +220,72 @@ export function createHalfResBloomPipeline(
   options: HalfResBloomOptions = {},
 ): StagePostProcessor {
   const scale = options.resolutionScale ?? 0.5;
-  const size = renderer.getSize(new THREE.Vector2());
-  const composer = new EffectComposer(renderer);
-  const renderPass = new RenderPass(scene, camera);
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(Math.max(1, Math.floor(size.x * scale)), Math.max(1, Math.floor(size.y * scale))),
-    options.strength ?? 0.28,
-    options.radius ?? 0.45,
-    options.threshold ?? 1.05,
-  );
-  const outputPass = new OutputPass();
+  const pendingSize = renderer.getSize(new THREE.Vector2());
+  let disposed = false;
+  let activeComposer: { render(dt: number): void; setSize(w: number, h: number): void; dispose(): void } | null = null;
+  let activeBloom: { resolution: THREE.Vector2; dispose(): void } | null = null;
+  let activeOutput: { dispose(): void } | null = null;
 
-  composer.addPass(renderPass);
-  composer.addPass(bloomPass);
-  composer.addPass(outputPass);
+  void Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ])
+    .then(([composerMod, renderMod, bloomMod, outputMod]) => {
+      if (disposed) return;
+      const composer = new composerMod.EffectComposer(renderer);
+      const renderPass = new renderMod.RenderPass(scene, camera);
+      const bloomPass = new bloomMod.UnrealBloomPass(
+        new THREE.Vector2(
+          Math.max(1, Math.floor(pendingSize.x * scale)),
+          Math.max(1, Math.floor(pendingSize.y * scale)),
+        ),
+        options.strength ?? 0.28,
+        options.radius ?? 0.45,
+        options.threshold ?? 1.05,
+      );
+      const outputPass = new outputMod.OutputPass();
+
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+      composer.setSize(Math.max(1, Math.floor(pendingSize.x)), Math.max(1, Math.floor(pendingSize.y)));
+
+      activeComposer = composer;
+      activeBloom = bloomPass;
+      activeOutput = outputPass;
+    })
+    .catch(() => {
+      // Fall back silently to direct WebGLRenderer pass if postprocessing chunk cannot load
+    });
 
   return {
     render(dt: number): void {
-      composer.render(dt);
+      if (activeComposer) {
+        activeComposer.render(dt);
+      } else {
+        renderer.render(scene, camera);
+      }
     },
     setSize(width: number, height: number): void {
-      composer.setSize(width, height);
-      bloomPass.resolution.set(
-        Math.max(1, Math.floor(width * scale)),
-        Math.max(1, Math.floor(height * scale)),
-      );
+      pendingSize.set(width, height);
+      if (activeComposer && activeBloom) {
+        activeComposer.setSize(width, height);
+        activeBloom.resolution.set(
+          Math.max(1, Math.floor(width * scale)),
+          Math.max(1, Math.floor(height * scale)),
+        );
+      }
     },
     dispose(): void {
-      bloomPass.dispose();
-      outputPass.dispose();
-      composer.dispose();
+      disposed = true;
+      activeBloom?.dispose();
+      activeOutput?.dispose();
+      activeComposer?.dispose();
+      activeBloom = null;
+      activeOutput = null;
+      activeComposer = null;
     },
   };
 }
@@ -505,10 +537,8 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
     this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
     this.renderer.shadowMap.needsUpdate = true;

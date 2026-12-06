@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import type { TransientHistoryResponse } from '../engine/structuralFea';
 import type { TranslationBundle } from '../i18n/translations';
 
@@ -23,20 +23,22 @@ export default function TransientDock({
   onTimeChange,
   t,
 }: TransientDockProps) {
+  const deferredHistory = useDeferredValue(history);
+
   const activeSample = useMemo(() => {
     const idx = Math.min(
-      history.samples.length - 1,
-      Math.max(0, Math.round((timeSec / Math.max(1, history.durationSec)) * (history.samples.length - 1))),
+      deferredHistory.samples.length - 1,
+      Math.max(0, Math.round((timeSec / Math.max(1, deferredHistory.durationSec)) * (deferredHistory.samples.length - 1))),
     );
-    return history.samples[idx] ?? history.samples[0];
-  }, [history, timeSec]);
+    return deferredHistory.samples[idx] ?? deferredHistory.samples[0];
+  }, [deferredHistory, timeSec]);
 
   const { deflPath, twistPath, seismicPath, cursorX } = useMemo(() => {
     const W = 760;
     const H = 56;
-    const samples = history.samples;
-    const maxD = Math.max(0.5, history.peakTransientDeflectionM * 1.12);
-    const maxTw = Math.max(2.0, history.peakTransientTwistDeg * 1.15);
+    const samples = deferredHistory.samples;
+    const maxD = Math.max(0.5, deferredHistory.peakTransientDeflectionM * 1.12);
+    const maxTw = Math.max(2.0, deferredHistory.peakTransientTwistDeg * 1.15);
 
     const dPts = samples.map((s, i) => {
       const x = (i / Math.max(1, samples.length - 1)) * W;
@@ -56,14 +58,14 @@ export default function TransientDock({
       return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
     });
 
-    const cx = (timeSec / Math.max(1, history.durationSec)) * W;
+    const cx = (timeSec / Math.max(1, deferredHistory.durationSec)) * W;
     return {
       deflPath: dPts.join(' '),
       twistPath: tPts.join(' '),
       seismicPath: sPts.join(' '),
       cursorX: cx,
     };
-  }, [history, timeSec]);
+  }, [deferredHistory, timeSec]);
 
   return (
     <section className={`cae-transient-dock ${collapsed ? 'collapsed' : ''}`} aria-label={t.transient.title}>

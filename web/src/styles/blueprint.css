@@ -726,18 +726,22 @@ select {
   justify-content: flex-end;
   gap: 4px;
   z-index: 5;
-  max-width: 440px;
+  max-width: 416px;
 }
 
 .hud-cam-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid rgba(148, 163, 184, 0.34);
-  background: rgba(8, 15, 29, 0.84);
+  background: rgba(8, 15, 29, 0.86);
   color: #e2e8f0;
-  font-size: 0.69rem;
+  font-size: 0.66rem;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .hud-cam-btn:hover {
@@ -749,6 +753,99 @@ select {
   background: #0c355c;
   border-color: var(--cae-cyan);
   color: #ffffff;
+}
+
+.hud-tour-pill {
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
+}
+
+.hud-tour-pill.active {
+  background: #124073;
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.hud-sound-pill {
+  border-color: rgba(148, 163, 184, 0.42);
+}
+
+.hud-sound-pill.active {
+  background: #0d4a36;
+  border-color: var(--cae-safe);
+  color: #d1fae5;
+}
+
+.hud-tour-banner {
+  position: absolute;
+  top: 72px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 460px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(8, 15, 29, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #f1f5f9;
+  font-size: 0.68rem;
+  z-index: 6;
+}
+
+.tour-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cae-cyan);
+  flex-shrink: 0;
+}
+
+.tour-stop-code {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  flex-shrink: 0;
+}
+
+.tour-stop-name {
+  font-weight: 600;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tour-stop-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.tour-pip-btn {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(19, 34, 59, 0.85);
+  color: #cbd5e1;
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-pip-btn:hover {
+  border-color: var(--cae-cyan);
+  color: #ffffff;
+}
+
+.tour-pip-btn.active {
+  background: var(--cae-cyan);
+  border-color: #bae6fd;
+  color: #081121;
 }
 
 @media (max-width: 1360px) {
@@ -1827,6 +1924,15 @@ select {
     left: 8px;
     max-width: none;
     justify-content: flex-start;
+  }
+
+  .hud-tour-banner {
+    top: auto;
+    bottom: 50px;
+    left: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    justify-content: space-between;
   }
 
   .hud-chip-row {

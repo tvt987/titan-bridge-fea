@@ -300,13 +300,26 @@ function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
 
 interface ProjectDocsDrawerProps {
   readonly locale: Locale;
+  readonly defaultOpen?: boolean;
+  readonly hideLauncher?: boolean;
+  readonly onRequestClose?: () => void;
 }
 
-export default function ProjectDocsDrawer({ locale }: ProjectDocsDrawerProps) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function ProjectDocsDrawer({
+  locale,
+  defaultOpen = false,
+  hideLauncher = false,
+  onRequestClose,
+}: ProjectDocsDrawerProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [activeTab, setActiveTab] = useState(0);
   const [copied, setCopied] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  const closeDrawer = useCallback(() => {
+    setIsOpen(false);
+    onRequestClose?.();
+  }, [onRequestClose]);
 
   const activeDoc = PROJECT_DOCS_ENTRIES[activeTab] ?? PROJECT_DOCS_ENTRIES[0];
   const parsed = useMemo(() => parseMarkdownDocument(activeDoc.content), [activeDoc.content]);
@@ -328,12 +341,12 @@ export default function ProjectDocsDrawer({ locale }: ProjectDocsDrawerProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        setIsOpen(false);
+        closeDrawer();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen]);
+  }, [isOpen, closeDrawer]);
 
   // Reset reader scroll to top when switching documents
   useEffect(() => {
@@ -384,7 +397,7 @@ export default function ProjectDocsDrawer({ locale }: ProjectDocsDrawerProps) {
             role="presentation"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
-                setIsOpen(false);
+                closeDrawer();
               }
             }}
           >
@@ -433,7 +446,7 @@ export default function ProjectDocsDrawer({ locale }: ProjectDocsDrawerProps) {
                   <button
                     type="button"
                     className="docs-action-btn close-btn"
-                    onClick={() => setIsOpen(false)}
+                    onClick={closeDrawer}
                   >
                     {closeLabel} (Esc)
                   </button>
@@ -603,32 +616,34 @@ export default function ProjectDocsDrawer({ locale }: ProjectDocsDrawerProps) {
 
   return (
     <Fragment>
-      <button
-        type="button"
-        className={`cmd-docs-btn ${isOpen ? 'active' : ''}`}
-        data-testid="project-docs-launcher"
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
-      >
-        <svg viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
-          <path
-            d="M3.5 2.5h7.2l3.8 3.8v9.2a.8.8 0 0 1-.8.8H3.5a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M10.7 2.5v3.8h3.8M5.6 9.6h6.4M5.6 12.4h4.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-        </svg>
-        <span>{launcherLabel}</span>
-      </button>
+      {!hideLauncher && (
+        <button
+          type="button"
+          className={`cmd-docs-btn ${isOpen ? 'active' : ''}`}
+          data-testid="project-docs-launcher"
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((prev) => !prev)}
+        >
+          <svg viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
+            <path
+              d="M3.5 2.5h7.2l3.8 3.8v9.2a.8.8 0 0 1-.8.8H3.5a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M10.7 2.5v3.8h3.8M5.6 9.6h6.4M5.6 12.4h4.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span>{launcherLabel}</span>
+        </button>
+      )}
       {modalNode}
     </Fragment>
   );

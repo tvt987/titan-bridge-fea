@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import {
   optimizeCablePretension,
   runFlutterSweep,
@@ -74,8 +74,63 @@ export default function SolverDrawer({
   onDownloadCsv,
   t,
 }: SolverDrawerProps) {
-  const flutterSweep = useMemo(() => runFlutterSweep(request, 68, 2), [request]);
-  const optimization = useMemo(() => optimizeCablePretension(request, 1.5), [request]);
+  const deferredRequest = useDeferredValue(request);
+  const deferredAnalysis = useDeferredValue(analysis);
+  const flutterSweep = useMemo(
+    () => (activeModule === 'diagrams' ? runFlutterSweep(deferredRequest, 68, 2) : null),
+    [activeModule, deferredRequest],
+  );
+  const optimization = useMemo(
+    () => (activeModule === 'optimizer' ? optimizeCablePretension(deferredRequest, 1.5) : null),
+    [activeModule, deferredRequest],
+  );
+
+  // SVG paths for Diagrams Module (all hooks unconditionally executed before collapsed guard)
+  const momentPath = useMemo(() => {
+    if (activeModule !== 'diagrams') return '';
+    const segs = deferredAnalysis.segments;
+    const maxM = Math.max(10, ...segs.map((s) => Math.abs(s.verticalMomentMnm)));
+    return segs
+      .map((s, i) => {
+        const x = (i / Math.max(1, segs.length - 1)) * 250;
+        const y = 78 - (Math.abs(s.verticalMomentMnm) / maxM) * 68;
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [activeModule, deferredAnalysis.segments]);
+
+  const shearPath = useMemo(() => {
+    if (activeModule !== 'diagrams') return '';
+    const segs = deferredAnalysis.segments;
+    const maxV = Math.max(100, ...segs.map((s) => Math.abs(s.shearForceKn)));
+    return segs
+      .map((s, i) => {
+        const x = (i / Math.max(1, segs.length - 1)) * 250;
+        const y = 78 - (Math.abs(s.shearForceKn) / maxV) * 66;
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [activeModule, deferredAnalysis.segments]);
+
+  const { sweepUncPath, sweepTmdPath } = useMemo(() => {
+    if (!flutterSweep) return { sweepUncPath: '', sweepTmdPath: '' };
+    const pts = flutterSweep.points;
+    const unc = pts
+      .map((p, i) => {
+        const x = (i / Math.max(1, pts.length - 1)) * 250;
+        const y = 78 - (Math.min(28, p.uncontrolledTwistDeg) / 28) * 68;
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+    const tmd = pts
+      .map((p, i) => {
+        const x = (i / Math.max(1, pts.length - 1)) * 250;
+        const y = 78 - (Math.min(28, p.tmdTwistDeg) / 28) * 68;
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+    return { sweepUncPath: unc, sweepTmdPath: tmd };
+  }, [flutterSweep]);
 
   if (collapsed) {
     return (
@@ -97,51 +152,7 @@ export default function SolverDrawer({
     { key: 'export', label: t.drawer.modExport },
   ];
 
-  // SVG paths for Diagrams Module
-  const momentPath = useMemo(() => {
-    const segs = analysis.segments;
-    const maxM = Math.max(10, ...segs.map((s) => Math.abs(s.verticalMomentMnm)));
-    return segs
-      .map((s, i) => {
-        const x = (i / Math.max(1, segs.length - 1)) * 250;
-        const y = 78 - (Math.abs(s.verticalMomentMnm) / maxM) * 68;
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  }, [analysis.segments]);
-
-  const shearPath = useMemo(() => {
-    const segs = analysis.segments;
-    const maxV = Math.max(100, ...segs.map((s) => Math.abs(s.shearForceKn)));
-    return segs
-      .map((s, i) => {
-        const x = (i / Math.max(1, segs.length - 1)) * 250;
-        const y = 78 - (Math.abs(s.shearForceKn) / maxV) * 66;
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  }, [analysis.segments]);
-
-  const { sweepUncPath, sweepTmdPath } = useMemo(() => {
-    const pts = flutterSweep.points;
-    const unc = pts
-      .map((p, i) => {
-        const x = (i / Math.max(1, pts.length - 1)) * 250;
-        const y = 78 - (Math.min(28, p.uncontrolledTwistDeg) / 28) * 68;
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-    const tmd = pts
-      .map((p, i) => {
-        const x = (i / Math.max(1, pts.length - 1)) * 250;
-        const y = 78 - (Math.min(28, p.tmdTwistDeg) / 28) * 68;
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-    return { sweepUncPath: unc, sweepTmdPath: tmd };
-  }, [flutterSweep]);
-
-  const diff = analysis.retrofitComparison;
+  const diff = deferredAnalysis.retrofitComparison;
 
   return (
     <aside className="cae-solver-drawer" aria-label={t.drawer.title}>
@@ -514,7 +525,7 @@ export default function SolverDrawer({
         )}
 
         {/* MODULE 4: Shear/Moment V(x)/M(x), 4-Mode FFT Spectrum & Flutter Sweep */}
-        {activeModule === 'diagrams' && (
+        {activeModule === 'diagrams' && flutterSweep && (
           <div className="drawer-stack">
             <div className="drawer-section">
               <div className="mini-section-label">{t.drawer.momentShearHeading}</div>
@@ -582,7 +593,7 @@ export default function SolverDrawer({
         )}
 
         {/* MODULE 5: Eurocode 3 / AASHTO LRFD Reserve-Factor & Cable Pre-Tension Optimizer */}
-        {activeModule === 'optimizer' && (
+        {activeModule === 'optimizer' && optimization && (
           <div className="drawer-stack">
             <div className="drawer-section">
               <div className="mini-section-label">{t.drawer.optimizerHeading}</div>

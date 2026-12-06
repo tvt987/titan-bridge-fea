@@ -55,6 +55,15 @@ export interface TranslationBundle {
     resetView: string;
     pauseMotion: string;
     resumeMotion: string;
+    soundOff: string;
+    soundOn: string;
+    tourStart: string;
+    tourStop: string;
+    tourStopTower: string;
+    tourStopConvoy: string;
+    tourStopFlutter: string;
+    tourStopPanorama: string;
+    tourNext: string;
     clearRuler: string;
     legendLow: string;
     legendYieldWarn: string;
@@ -240,6 +249,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       resetView: 'Reset',
       pauseMotion: 'Pause',
       resumeMotion: 'Resume',
+      soundOff: 'Sound: OFF',
+      soundOn: 'Sound: ON',
+      tourStart: 'Tour',
+      tourStop: 'Stop Tour',
+      tourStopTower: 'Suspension Tower & Cables',
+      tourStopConvoy: 'Convoy & Structural Engineer Deck',
+      tourStopFlutter: 'Mid-Span Flutter Inspection',
+      tourStopPanorama: 'Full Nordic Fjord Panorama',
+      tourNext: 'Next Stop',
       clearRuler: 'Clear Ruler',
       legendLow: '0 MPa',
       legendYieldWarn: '80% fy',
@@ -423,6 +441,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       resetView: 'Đặt Lại',
       pauseMotion: 'Tạm Dừng',
       resumeMotion: 'Tiếp Tục',
+      soundOff: 'Âm Thanh: TẮT',
+      soundOn: 'Âm Thanh: BẬT',
+      tourStart: 'Tour 3D',
+      tourStop: 'Dừng Tour',
+      tourStopTower: 'Tháp Dây Văng & Cáp Harp',
+      tourStopConvoy: 'Đoàn Tải Nặng & Kỹ Sư Trắc Đạc',
+      tourStopFlutter: 'Kiểm Định Dao Động Giữa Nhịp',
+      tourStopPanorama: 'Toàn Cảnh Vịnh Fjord Bắc Âu',
+      tourNext: 'Điểm Kế',
       clearRuler: 'Xóa Thước',
       legendLow: '0 MPa',
       legendYieldWarn: '80% fy',

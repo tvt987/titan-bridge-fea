@@ -32,10 +32,17 @@ interface Bridge3DViewportProps {
   interactionTool: InteractionTool;
   scenarioPhase: BridgeScenarioPhaseId;
   scenarioAutoCycle: boolean;
+  tourActive: boolean;
+  tourStopIndex: number;
+  soundEnabled: boolean;
   cameraResetToken: number;
   focusTargetRequest: { worldPos: readonly [number, number, number]; token: number } | null;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onToggleMotionPaused: () => void;
+  onToggleTour: () => void;
+  onTourStopChange: (stopIndex: number) => void;
+  onTourInterrupted: () => void;
+  onToggleSound: () => void;
   onSelectScenarioPhase: (phase: BridgeScenarioPhaseId) => void;
   onToggleScenarioAutoCycle: () => void;
   onPickElement: (el: PickedBridgeElement) => void;
@@ -60,10 +67,17 @@ export default function Bridge3DViewport({
   interactionTool,
   scenarioPhase,
   scenarioAutoCycle,
+  tourActive,
+  tourStopIndex,
+  soundEnabled,
   cameraResetToken,
   focusTargetRequest,
   onCameraPresetChange,
   onToggleMotionPaused,
+  onToggleTour,
+  onTourStopChange,
+  onTourInterrupted,
+  onToggleSound,
   onSelectScenarioPhase,
   onToggleScenarioAutoCycle,
   onPickElement,
@@ -74,6 +88,10 @@ export default function Bridge3DViewport({
   const engineRef = useRef<FjordBridge3DEngine | null>(null);
   const onPickRef = useRef(onPickElement);
   onPickRef.current = onPickElement;
+  const onTourStopRef = useRef(onTourStopChange);
+  onTourStopRef.current = onTourStopChange;
+  const onTourInterruptedRef = useRef(onTourInterrupted);
+  onTourInterruptedRef.current = onTourInterrupted;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [hoveredElement, setHoveredElement] = useState<PickedBridgeElement | null>(null);
@@ -102,6 +120,7 @@ export default function Bridge3DViewport({
     selectedElementId,
     interactionTool,
     scenarioPhase,
+    tourActive,
   });
 
   // Mount persistent WebGL2 Fjord Bridge Engine ONCE (never unmounts across tool/drawer switches!)
@@ -127,6 +146,8 @@ export default function Bridge3DViewport({
           onPickElement: (el) => onPickRef.current(el),
           onHoverElement: (el) => setHoveredElement(el),
           onHudUpdate: (snap) => setHud(snap),
+          onTourStopChange: (idx) => onTourStopRef.current(idx),
+          onTourInterrupted: () => onTourInterruptedRef.current(),
         },
       );
       engineRef.current = engine;
@@ -163,6 +184,7 @@ export default function Bridge3DViewport({
       selectedElementId,
       interactionTool,
       scenarioPhase,
+      tourActive,
     });
   }, [
     request,
@@ -180,6 +202,7 @@ export default function Bridge3DViewport({
     selectedElementId,
     interactionTool,
     scenarioPhase,
+    tourActive,
   ]);
 
   // Explicit camera reset token
@@ -212,6 +235,14 @@ export default function Bridge3DViewport({
   ];
   const activeScenarioDesc =
     scenarioButtons.find((item) => item.id === scenarioPhase)?.desc ?? t.livingWorld.descAmbient;
+
+  const tourStopLabels: readonly string[] = [
+    t.viewport.tourStopTower,
+    t.viewport.tourStopConvoy,
+    t.viewport.tourStopFlutter,
+    t.viewport.tourStopPanorama,
+  ];
+  const activeTourLabel = tourStopLabels[tourStopIndex] ?? tourStopLabels[0];
 
   const toolHint =
     interactionTool === 'snap-cable'
@@ -313,18 +344,67 @@ export default function Bridge3DViewport({
         )}
       </div>
 
-      {/* Top-Right Compact Camera Preset Bar */}
+      {/* Top-Right Compact Camera Preset, Guided Tour & Procedural Sound Bar */}
       <div className="hud-camera-bar" role="group" aria-label="3D Camera Views">
         {camButtons.map((btn) => (
           <button
             key={btn.id}
             type="button"
-            className={`hud-cam-btn ${cameraPreset === btn.id ? 'active' : ''}`}
+            className={`hud-cam-btn ${!tourActive && cameraPreset === btn.id ? 'active' : ''}`}
             onClick={() => onCameraPresetChange(btn.id)}
           >
             {btn.label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`hud-cam-btn hud-tour-pill ${tourActive ? 'active' : ''}`}
+          data-testid="bridge-tour-btn"
+          aria-pressed={tourActive}
+          title={tourActive ? t.viewport.tourStop : activeTourLabel}
+          onClick={onToggleTour}
+        >
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <polygon points="6.6,5.2 11.4,8 6.6,10.8" fill="currentColor" />
+          </svg>
+          <span>{tourActive ? `${t.viewport.tourStart} ${tourStopIndex + 1}/4` : t.viewport.tourStart}</span>
+        </button>
+        <button
+          type="button"
+          className={`hud-cam-btn hud-sound-pill ${soundEnabled ? 'active' : ''}`}
+          data-testid="bridge-sound-btn"
+          aria-pressed={soundEnabled}
+          onClick={onToggleSound}
+        >
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <path
+              d="M2.5 6h2.6l3.2-2.7v9.4L5.1 10H2.5z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            {soundEnabled ? (
+              <path
+                d="M10.8 5.4a3.4 3.4 0 0 1 0 5.2M12.6 3.7a5.6 5.6 0 0 1 0 8.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            ) : (
+              <path
+                d="M10.8 6l3 4m0-4l-3 4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            )}
+          </svg>
+          <span>{soundEnabled ? t.viewport.soundOn : t.viewport.soundOff}</span>
+        </button>
         <button
           type="button"
           className="hud-cam-btn"
@@ -339,6 +419,29 @@ export default function Bridge3DViewport({
           {motionPaused ? t.viewport.resumeMotion : t.viewport.pauseMotion}
         </button>
       </div>
+
+      {/* Guided Cinematic Tour Active Stop Banner */}
+      {tourActive && (
+        <div className="hud-tour-banner" data-testid="bridge-tour-banner" role="status">
+          <span className="tour-live-dot" aria-hidden="true" />
+          <span className="tour-stop-code mono">0{tourStopIndex + 1}/04</span>
+          <span className="tour-stop-name">{activeTourLabel}</span>
+          <div className="tour-stop-pips" role="group" aria-label={t.viewport.tourStart}>
+            {tourStopLabels.map((label, idx) => (
+              <button
+                key={label}
+                type="button"
+                className={`tour-pip-btn mono ${tourStopIndex === idx ? 'active' : ''}`}
+                aria-label={label}
+                title={label}
+                onClick={() => engineRef.current?.jumpGuidedTourStop(idx)}
+              >
+                {idx + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Projected Hover-Only Precision Callout Pins (Zero Overlapping Label Soup) */}
       <div className="hud-callout-layer" aria-hidden="true">

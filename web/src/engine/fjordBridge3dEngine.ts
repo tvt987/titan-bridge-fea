@@ -33,10 +33,24 @@ import {
 } from '../graphics';
 import type { BridgeAnalysisRequest, BridgeAnalysisResponse } from './structuralFea';
 import { getStayCableSpanRatio } from './structuralFea';
-import type { BridgeScenarioPhaseId } from './bridgeActivityDirector';
+import {
+  LIGHTING_PRESET_HOURS,
+  type BridgeScenarioPhaseId,
+  type LightingPreset,
+} from './bridgeActivityDirector';
+import {
+  advanceGuidedTour,
+  createInitialGuidedTourState,
+  jumpToTourStop,
+  sampleGuidedTourCameraInto,
+  startGuidedTour,
+  stopGuidedTour,
+  type GuidedTourState,
+} from './bridgeGuidedTour';
 
+export { LIGHTING_PRESET_HOURS };
+export type { LightingPreset };
 export type CameraPreset = 'FJORD_SPAN' | 'PYLON_CROWN' | 'DECK_ROADWAY' | 'BOX_CUTAWAY' | 'SHIP_CHANNEL';
-export type LightingPreset = 'golden' | 'storm' | 'daylight' | 'night';
 export type FieldOverlayMode = 'von-mises' | 'bending-moment' | 'axial-cable' | 'retrofit-diff' | 'archviz';
 export type InteractionTool = 'inspect' | 'snap-cable' | 'drop-convoy' | 'measure';
 
@@ -65,6 +79,7 @@ export interface BridgeSceneState {
   selectedElementId: string | null;
   interactionTool: InteractionTool;
   scenarioPhase?: BridgeScenarioPhaseId;
+  tourActive?: boolean;
 }
 
 export interface StageHudSnapshot {
@@ -75,13 +90,6 @@ export interface StageHudSnapshot {
   readonly calloutPins: readonly ProjectedCalloutPin[];
   readonly measurements: readonly ProjectedMeasurement[];
 }
-
-export const LIGHTING_PRESET_HOURS: Readonly<Record<LightingPreset, number>> = {
-  daylight: 10.5,
-  golden: 17.25,
-  storm: 14.4,
-  night: 20.5,
-};
 
 const WORLD_SPAN = 92.0; // Main span world units (-46 .. +46)
 const HALF_SPAN = WORLD_SPAN * 0.5;
@@ -388,6 +396,8 @@ export interface FjordBridgeEngineCallbacks {
   onPickElement?: (element: PickedBridgeElement) => void;
   onHoverElement?: (element: PickedBridgeElement | null) => void;
   onHudUpdate?: (snapshot: StageHudSnapshot) => void;
+  onTourStopChange?: (stopIndex: number) => void;
+  onTourInterrupted?: () => void;
 }
 
 interface StayCableMeta {
@@ -481,6 +491,9 @@ export class FjordBridge3DEngine {
   private lastLoadWaveIntensity = 0.28;
   private camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.FJORD_SPAN.pos);
   private camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.FJORD_SPAN.target);
+  private readonly tourPosScratch = new THREE.Vector3();
+  private readonly tourTargetScratch = new THREE.Vector3();
+  private tourState: GuidedTourState = createInitialGuidedTourState();
   private cameraAnimating = false;
   private hoveredId: string | null = null;
   private rulerDraftActive = false;
@@ -1246,6 +1259,7 @@ export class FjordBridge3DEngine {
     const prevCamera = this.state.cameraPreset;
     const prevCutaway = this.state.cutawayEnabled;
     const prevScenario = this.state.scenarioPhase ?? 'ambient';
+    const prevTour = Boolean(this.state.tourActive);
     const prevLighting = `${this.state.lightingPreset}|${this.state.timeOfDayHours.toFixed(2)}`;
     this.state = next;
 
@@ -1253,9 +1267,16 @@ export class FjordBridge3DEngine {
       this.scenarioPhaseElapsedSec = 0;
     }
 
+    const nextTour = Boolean(next.tourActive);
+    if (nextTour !== prevTour) {
+      this.setGuidedTourActive(nextTour);
+    }
+
     if (next.cameraPreset !== prevCamera) {
+      this.tourState = stopGuidedTour(this.tourState);
       this.flyToCameraPreset(next.cameraPreset);
     } else if (next.cutawayEnabled && !prevCutaway) {
+      this.tourState = stopGuidedTour(this.tourState);
       this.flyToCameraPreset('BOX_CUTAWAY');
     }
 
@@ -1269,8 +1290,25 @@ export class FjordBridge3DEngine {
     this.updateDynamicStayCables(next.transientTimeSec);
   }
 
+  public setGuidedTourActive(active: boolean, startStopIndex = 0): void {
+    if (active) {
+      this.cameraAnimating = false;
+      this.tourState = startGuidedTour(this.tourState, startStopIndex);
+      this.callbacks.onTourStopChange?.(this.tourState.stopIndex);
+    } else {
+      this.tourState = stopGuidedTour(this.tourState);
+    }
+  }
+
+  public jumpGuidedTourStop(stopIndex: number): void {
+    this.cameraAnimating = false;
+    this.tourState = jumpToTourStop(this.tourState, stopIndex);
+    this.callbacks.onTourStopChange?.(this.tourState.stopIndex);
+  }
+
   public flyToCameraPreset(preset: CameraPreset): void {
     const spec = CAMERA_PRESETS[preset];
+    this.tourState = stopGuidedTour(this.tourState);
     this.camTargetPos.set(...spec.pos);
     this.camTargetLook.set(...spec.target);
     if (this.camera.position.distanceTo(this.camTargetPos) > 45) {
@@ -1281,6 +1319,7 @@ export class FjordBridge3DEngine {
   }
 
   public focusWorldPoint(worldPos: readonly [number, number, number], offset: readonly [number, number, number] = [8, 6, 22]): void {
+    this.tourState = stopGuidedTour(this.tourState);
     this.camTargetLook.set(worldPos[0], worldPos[1], worldPos[2]);
     this.camTargetPos.set(worldPos[0] + offset[0], worldPos[1] + offset[1], worldPos[2] + offset[2]);
     this.cameraAnimating = true;
@@ -1668,7 +1707,18 @@ export class FjordBridge3DEngine {
       ? this.state.transientTimeSec
       : elapsedSec + this.state.transientTimeSec * 0.15;
 
-    if (this.cameraAnimating) {
+    if (this.tourState.active) {
+      if (!this.state.motionPaused) {
+        const res = advanceGuidedTour(this.tourState, dt);
+        this.tourState = res.state;
+        if (res.stopChanged) {
+          this.callbacks.onTourStopChange?.(res.state.stopIndex);
+        }
+      }
+      sampleGuidedTourCameraInto(this.tourState, this.tourPosScratch, this.tourTargetScratch);
+      dampVector3(this.camera.position, this.tourPosScratch, 4.6, dt);
+      dampVector3(this.controls.target, this.tourTargetScratch, 5.0, dt);
+    } else if (this.cameraAnimating) {
       dampVector3(this.camera.position, this.camTargetPos, 5.2, dt);
       dampVector3(this.controls.target, this.camTargetLook, 5.6, dt);
       if (
@@ -1990,7 +2040,13 @@ export class FjordBridge3DEngine {
   private readonly handlePointerUp = (e: PointerEvent): void => {
     if (this.disposed) return;
     const dragDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-    if (dragDist > 6) return;
+    if (dragDist > 6) {
+      if (this.tourState.active) {
+        this.tourState = stopGuidedTour(this.tourState);
+        this.callbacks.onTourInterrupted?.();
+      }
+      return;
+    }
 
     const hit = this.raycastAtClientPos(e.clientX, e.clientY);
     if (!hit) return;
@@ -2020,6 +2076,10 @@ export class FjordBridge3DEngine {
     if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
     e.preventDefault();
     this.cameraAnimating = false;
+    if (this.tourState.active) {
+      this.tourState = stopGuidedTour(this.tourState);
+      this.callbacks.onTourInterrupted?.();
+    }
     this.wheelZoomOffset.copy(this.camera.position).sub(this.controls.target);
     const curDist = this.wheelZoomOffset.length();
     const nextDist = THREE.MathUtils.clamp(curDist * (1 + e.deltaY * 0.0012), this.controls.minDistance, this.controls.maxDistance);
