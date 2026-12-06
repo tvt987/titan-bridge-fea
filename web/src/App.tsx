@@ -13,6 +13,16 @@ import {
   type ApiConnectionMode,
 } from './engine/apiClient';
 import { resolveStudioShortcut } from './engine/wave9Runtime';
+import {
+  advanceBridgeDirector,
+  applyPhaseToBridgeRequest,
+  createInitialBridgeDirectorState,
+  getBridgeScenarioSpec,
+  selectBridgePhase,
+  toggleBridgeAutoCycle,
+  type BridgeDirectorState,
+  type BridgeScenarioPhaseId,
+} from './engine/bridgeActivityDirector';
 import { LIGHTING_PRESET_HOURS } from './engine/fjordBridge3dEngine';
 import type {
   CameraPreset,
@@ -57,6 +67,9 @@ export default function App() {
   const [cutawayStationRatio, setCutawayStationRatio] = useState<number>(0.5);
   const [showWindRibbons, setShowWindRibbons] = useState<boolean>(false);
   const [motionPaused, setMotionPaused] = useState<boolean>(false);
+  const [director, setDirector] = useState<BridgeDirectorState>(() =>
+    createInitialBridgeDirectorState('ambient', false),
+  );
   const [cameraResetToken, setCameraResetToken] = useState<number>(0);
 
   // Interactive Selection, Tree, Drawer & Transient Scrubber
@@ -88,6 +101,23 @@ export default function App() {
     }, 120);
     return () => window.clearInterval(timer);
   }, [transientPlaying]);
+
+  // Wave 18 Living World Auto-Cycle Director timer
+  useEffect(() => {
+    if (!director.autoCycle || motionPaused) return;
+    const timer = window.setInterval(() => {
+      setDirector((prev) => {
+        const next = advanceBridgeDirector(prev, 1.0, 1.0);
+        if (next.activePhase !== prev.activePhase) {
+          const spec = getBridgeScenarioSpec(next.activePhase);
+          setRequest((reqPrev) => applyPhaseToBridgeRequest(reqPrev, next.activePhase));
+          setShowWindRibbons(spec.showWindRibbons);
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [director.autoCycle, motionPaused]);
 
   // Wave 15: Pause background WebGL loop while A4 Printable Inspection Dossier modal is open
   useEffect(() => {
@@ -147,6 +177,17 @@ export default function App() {
   const handleSelectLighting = useCallback((preset: LightingPreset) => {
     setLightingPreset(preset);
     setTimeOfDayHours(LIGHTING_PRESET_HOURS[preset]);
+  }, []);
+
+  const handleSelectScenarioPhase = useCallback((phase: BridgeScenarioPhaseId) => {
+    const spec = getBridgeScenarioSpec(phase);
+    setDirector((prev) => selectBridgePhase(prev, phase));
+    setRequest((prev) => applyPhaseToBridgeRequest(prev, phase));
+    setShowWindRibbons(spec.showWindRibbons);
+  }, []);
+
+  const handleToggleScenarioAutoCycle = useCallback(() => {
+    setDirector((prev) => toggleBridgeAutoCycle(prev));
   }, []);
 
   const handleToggleCutaway = useCallback(() => {
@@ -386,6 +427,8 @@ export default function App() {
               motionPaused={motionPaused}
               selectedElementId={selectedElementId}
               interactionTool={interactionTool}
+              scenarioPhase={director.activePhase}
+              scenarioAutoCycle={director.autoCycle}
               cameraResetToken={cameraResetToken}
               focusTargetRequest={focusTargetRequest}
               onCameraPresetChange={(preset) => {
@@ -393,6 +436,8 @@ export default function App() {
                 if (preset === 'BOX_CUTAWAY') setCutawayEnabled(true);
               }}
               onToggleMotionPaused={() => setMotionPaused((prev) => !prev)}
+              onSelectScenarioPhase={handleSelectScenarioPhase}
+              onToggleScenarioAutoCycle={handleToggleScenarioAutoCycle}
               onPickElement={handlePick3DElement}
               onClearFaultBadge={(kind) => {
                 if (kind === 'cables') updateRequest({ snappedCableIndices: [] });

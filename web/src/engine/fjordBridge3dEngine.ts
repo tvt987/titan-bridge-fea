@@ -12,6 +12,8 @@ import {
   buildNordicFjordTerrain,
   buildArchitecturalAFramePylon,
   buildPanamaxVesselAndPatrolCutter,
+  buildLivingBridgeActors,
+  updateLivingBridgeActors,
   createAtmosphericSkyMaterial,
   createWaterFresnelMaterial,
   createSectionCutawayMaterial,
@@ -27,9 +29,11 @@ import {
   type ProjectedCalloutPin,
   type ProjectedMeasurement,
   type PbrTextureStack,
+  type LivingBridgeActorsHandle,
 } from '../graphics';
 import type { BridgeAnalysisRequest, BridgeAnalysisResponse } from './structuralFea';
 import { getStayCableSpanRatio } from './structuralFea';
+import type { BridgeScenarioPhaseId } from './bridgeActivityDirector';
 
 export type CameraPreset = 'FJORD_SPAN' | 'PYLON_CROWN' | 'DECK_ROADWAY' | 'BOX_CUTAWAY' | 'SHIP_CHANNEL';
 export type LightingPreset = 'golden' | 'storm' | 'daylight' | 'night';
@@ -60,6 +64,7 @@ export interface BridgeSceneState {
   motionPaused: boolean;
   selectedElementId: string | null;
   interactionTool: InteractionTool;
+  scenarioPhase?: BridgeScenarioPhaseId;
 }
 
 export interface StageHudSnapshot {
@@ -465,9 +470,15 @@ export class FjordBridge3DEngine {
   // Hoisted zero-allocation scratch objects for rAF
   private readonly scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
   private readonly scratchVecE = new THREE.Vector3();
+  private readonly livingActors: LivingBridgeActorsHandle;
+  private readonly boundSampleDeck = (u: number, tSec: number): { yDrop: number; twistRad: number } =>
+    this.sampleDeckDisplacement(u, tSec);
 
   private state: BridgeSceneState;
   private callbacks: FjordBridgeEngineCallbacks;
+  private scenarioPhaseElapsedSec = 0;
+  private lastTrainSpanU = 0.35;
+  private lastLoadWaveIntensity = 0.28;
   private camTargetPos = new THREE.Vector3(...CAMERA_PRESETS.FJORD_SPAN.pos);
   private camTargetLook = new THREE.Vector3(...CAMERA_PRESETS.FJORD_SPAN.target);
   private cameraAnimating = false;
@@ -766,6 +777,30 @@ export class FjordBridge3DEngine {
     this.patrolBoatGroup.position.set(22, 0, -20);
     this.scene.add(this.patrolBoatGroup);
 
+    // 11b. Wave 18 Living World Actors (Freight Train, Heavy Convoy, 3D Engineer + Theodolite, Drone, Survey Vessel)
+    this.livingActors = buildLivingBridgeActors({
+      scene: this.scene,
+      halfSpan: HALF_SPAN,
+      worldSpan: WORLD_SPAN,
+      deckY: DECK_Y,
+      deckDepth: DECK_DEPTH,
+      deckWidth: DECK_WIDTH,
+      pylonTopY: PYLON_TOP_Y,
+      concreteMat,
+      titaniumMat,
+      reg,
+    });
+    updateLivingBridgeActors(this.livingActors, {
+      dt: 0,
+      animSec: 0,
+      phase: initialState.scenarioPhase ?? 'ambient',
+      phaseElapsedSec: 0,
+      motionPaused: false,
+      cutawayEnabled: initialState.cutawayEnabled,
+      cutawayCenterX: -HALF_SPAN + initialState.cutawayStationRatio * WORLD_SPAN,
+      sampleDeck: this.boundSampleDeck,
+    });
+
     // 12. OrbitControls + Raycast Input Binding
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
     this.controls.enableDamping = true;
@@ -793,6 +828,8 @@ export class FjordBridge3DEngine {
     this.runtime.start((dt, elapsedSec) => {
       this.onFrame(dt, elapsedSec);
     });
+    // Guarantee synchronous first-frame WebGL paint immediately on mount (zero blank canvas flash!)
+    this.runtime.renderSingleFrame(0.016);
   }
 
   // -------------------------------------------------------------------------
@@ -1208,8 +1245,13 @@ export class FjordBridge3DEngine {
   public updateState(next: BridgeSceneState): void {
     const prevCamera = this.state.cameraPreset;
     const prevCutaway = this.state.cutawayEnabled;
+    const prevScenario = this.state.scenarioPhase ?? 'ambient';
     const prevLighting = `${this.state.lightingPreset}|${this.state.timeOfDayHours.toFixed(2)}`;
     this.state = next;
+
+    if ((next.scenarioPhase ?? 'ambient') !== prevScenario) {
+      this.scenarioPhaseElapsedSec = 0;
+    }
 
     if (next.cameraPreset !== prevCamera) {
       this.flyToCameraPreset(next.cameraPreset);
@@ -1484,6 +1526,10 @@ export class FjordBridge3DEngine {
       } else {
         const util = cableData.utilizationPct;
         const isSelected = this.state.selectedElementId === `cable-${meta.index}`;
+        const trainProx =
+          this.lastLoadWaveIntensity > 0.15
+            ? Math.exp(-Math.pow((u - this.lastTrainSpanU) / 0.11, 2)) * this.lastLoadWaveIntensity
+            : 0;
         if (isSelected) {
           scratch.colorA.set('#fde047');
         } else if (util >= 52) {
@@ -1492,6 +1538,12 @@ export class FjordBridge3DEngine {
           scratch.colorA.set('#f59e0b');
         } else {
           scratch.colorA.set('#dbe4ef');
+        }
+        if (!isSelected && trainProx > 0.12) {
+          scratch.colorB.set(
+            (this.state.scenarioPhase ?? 'ambient') === 'heavy-convoy' ? '#fbbf24' : '#38bdf8',
+          );
+          scratch.colorA.lerp(scratch.colorB, Math.min(0.85, trainProx * 0.82));
         }
 
         const twistRoll = Math.sin(disp.twistRad) * (DECK_WIDTH * 0.46);
@@ -1589,6 +1641,10 @@ export class FjordBridge3DEngine {
     const convoyCenterU = (tSec * 0.032) % 1.0;
     const movingWave =
       request.truckConvoyCount > 0 ? 0.22 * Math.exp(-Math.pow((u - convoyCenterU) / 0.14, 2)) : 0.0;
+    const trainLoadSag =
+      this.lastLoadWaveIntensity > 0.05
+        ? this.lastLoadWaveIntensity * 0.34 * Math.exp(-Math.pow((u - this.lastTrainSpanU) / 0.11, 2))
+        : 0.0;
 
     const seismicWave =
       request.seismicPgaG > 0
@@ -1599,7 +1655,7 @@ export class FjordBridge3DEngine {
     const twistOsc = Math.sin(tSec * omegaT);
     const twistRad = ((seg.torsionalTwistDeg * Math.PI) / 180.0) * twistOsc * 1.12;
 
-    const yDrop = seg.verticalDeflectionM * 0.42 + movingWave + seismicWave;
+    const yDrop = seg.verticalDeflectionM * 0.42 + movingWave + trainLoadSag + seismicWave;
     return { yDrop, twistRad };
   }
 
@@ -1713,13 +1769,30 @@ export class FjordBridge3DEngine {
       dt,
     );
 
-    // 3. Lightweight dynamic stay cable + shader time update (no redundant static FEA rebuild!)
+    // 3. Wave 18 Living World Choreography (Train, Heavy Convoy, Engineer + Theodolite, Drone, Survey Vessel)
+    if (!this.state.motionPaused) {
+      this.scenarioPhaseElapsedSec += dt;
+    }
+    const livingOut = updateLivingBridgeActors(this.livingActors, {
+      dt,
+      animSec,
+      phase: this.state.scenarioPhase ?? 'ambient',
+      phaseElapsedSec: this.scenarioPhaseElapsedSec,
+      motionPaused: this.state.motionPaused,
+      cutawayEnabled: this.state.cutawayEnabled,
+      cutawayCenterX: cutX,
+      sampleDeck: this.boundSampleDeck,
+    });
+    this.lastTrainSpanU = livingOut.trainSpanU;
+    this.lastLoadWaveIntensity = livingOut.loadWaveIntensity;
+
+    // 3b. Lightweight dynamic stay cable + shader time update (no redundant static FEA rebuild!)
     this.deckStressMat.uniforms.uTime.value = animSec;
     updateVolumetricFieldUniforms(this.windRibbonMat, animSec * (0.65 + this.state.request.windSpeedMs / 36.0));
     this.updateDynamicStayCables(animSec);
 
-    // 4. Instanced Traffic Convoy riding directly on flexing deck (ZERO Euler allocations!)
-    const laneZ = [-1.45, -0.52, 0.52, 1.45];
+    // 4. Instanced Traffic Convoy riding directly on flexing deck (ZERO Euler allocations, clear of front rail track!)
+    const laneZ = [-1.96, -0.62, 0.48, 0.86];
     let truckIdx = 0;
     let carIdx = 0;
     const moveStep = this.state.motionPaused ? 0 : dt;

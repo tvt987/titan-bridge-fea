@@ -10,6 +10,7 @@ import {
   type StageHudSnapshot,
 } from '../engine/fjordBridge3dEngine';
 import type { BridgeAnalysisRequest, BridgeAnalysisResponse } from '../engine/structuralFea';
+import type { BridgeScenarioPhaseId } from '../engine/bridgeActivityDirector';
 import type { TranslationBundle } from '../i18n/translations';
 
 export type { CameraPreset, LightingPreset, FieldOverlayMode, InteractionTool, PickedBridgeElement };
@@ -29,10 +30,14 @@ interface Bridge3DViewportProps {
   motionPaused: boolean;
   selectedElementId: string | null;
   interactionTool: InteractionTool;
+  scenarioPhase: BridgeScenarioPhaseId;
+  scenarioAutoCycle: boolean;
   cameraResetToken: number;
   focusTargetRequest: { worldPos: readonly [number, number, number]; token: number } | null;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onToggleMotionPaused: () => void;
+  onSelectScenarioPhase: (phase: BridgeScenarioPhaseId) => void;
+  onToggleScenarioAutoCycle: () => void;
   onPickElement: (el: PickedBridgeElement) => void;
   onClearFaultBadge: (kind: 'cables' | 'convoy' | 'seismic') => void;
   t: TranslationBundle;
@@ -53,10 +58,14 @@ export default function Bridge3DViewport({
   motionPaused,
   selectedElementId,
   interactionTool,
+  scenarioPhase,
+  scenarioAutoCycle,
   cameraResetToken,
   focusTargetRequest,
   onCameraPresetChange,
   onToggleMotionPaused,
+  onSelectScenarioPhase,
+  onToggleScenarioAutoCycle,
   onPickElement,
   onClearFaultBadge,
   t,
@@ -92,6 +101,7 @@ export default function Bridge3DViewport({
     motionPaused,
     selectedElementId,
     interactionTool,
+    scenarioPhase,
   });
 
   // Mount persistent WebGL2 Fjord Bridge Engine ONCE (never unmounts across tool/drawer switches!)
@@ -152,6 +162,7 @@ export default function Bridge3DViewport({
       motionPaused,
       selectedElementId,
       interactionTool,
+      scenarioPhase,
     });
   }, [
     request,
@@ -168,6 +179,7 @@ export default function Bridge3DViewport({
     motionPaused,
     selectedElementId,
     interactionTool,
+    scenarioPhase,
   ]);
 
   // Explicit camera reset token
@@ -191,6 +203,15 @@ export default function Bridge3DViewport({
     { id: 'BOX_CUTAWAY', label: t.viewport.camBoxCutaway },
     { id: 'SHIP_CHANNEL', label: t.viewport.camShipChannel },
   ];
+
+  const scenarioButtons: readonly { id: BridgeScenarioPhaseId; label: string; desc: string }[] = [
+    { id: 'ambient', label: t.livingWorld.phaseAmbient, desc: t.livingWorld.descAmbient },
+    { id: 'heavy-convoy', label: t.livingWorld.phaseHeavyConvoy, desc: t.livingWorld.descHeavyConvoy },
+    { id: 'storm-gust', label: t.livingWorld.phaseStormGust, desc: t.livingWorld.descStormGust },
+    { id: 'drone-scan', label: t.livingWorld.phaseDroneScan, desc: t.livingWorld.descDroneScan },
+  ];
+  const activeScenarioDesc =
+    scenarioButtons.find((item) => item.id === scenarioPhase)?.desc ?? t.livingWorld.descAmbient;
 
   const toolHint =
     interactionTool === 'snap-cable'
@@ -366,41 +387,82 @@ export default function Bridge3DViewport({
         )}
       </div>
 
-      {/* Bottom-Left Stress Scale Legend & Tool Prompt */}
-      <div className="hud-bottom-left">
-        <div className="hud-legend-bar">
-          <div className="hud-legend-gradient" />
-          <div className="hud-legend-labels mono">
-            <span>{t.viewport.legendLow}</span>
-            <span>{t.viewport.legendYieldWarn} ({Math.round(request.steelYieldMpa * 0.8)} MPa)</span>
-            <span>{request.steelYieldMpa} MPa</span>
+      {/* Unified Zero-Overlap Bottom Viewport Dock (Legend | Live Structural Scenario Bar | Runtime) */}
+      <div className="hud-bottom-dock">
+        <div className="hud-bottom-left">
+          <div className="hud-legend-bar">
+            <div className="hud-legend-gradient" />
+            <div className="hud-legend-labels mono">
+              <span>{t.viewport.legendLow}</span>
+              <span>{t.viewport.legendYieldWarn} ({Math.round(request.steelYieldMpa * 0.8)} MPa)</span>
+              <span>{request.steelYieldMpa} MPa</span>
+            </div>
+          </div>
+          <div className="hud-tool-hint">
+            <span>{toolHint}</span>
+            {hud.measurements.length > 0 && (
+              <button
+                type="button"
+                className="hud-inline-clear"
+                onClick={() => engineRef.current?.clearMeasurements()}
+              >
+                {t.viewport.clearRuler}
+              </button>
+            )}
           </div>
         </div>
-        <div className="hud-tool-hint">
-          <span>{toolHint}</span>
-          {hud.measurements.length > 0 && (
+
+        <div className="hud-scenario-dock" role="group" aria-label={t.livingWorld.barLabel}>
+          <div className="hud-scenario-caption">
+            <span className={`scenario-live-dot phase-${scenarioPhase}`} aria-hidden="true" />
+            <span className="scenario-caption-text">{activeScenarioDesc}</span>
+          </div>
+          <div className="hud-scenario-bar">
+            {scenarioButtons.map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                className={`hud-scenario-btn phase-${btn.id} ${scenarioPhase === btn.id ? 'active' : ''}`}
+                aria-pressed={scenarioPhase === btn.id}
+                title={btn.desc}
+                onClick={() => onSelectScenarioPhase(btn.id)}
+              >
+                {btn.label}
+              </button>
+            ))}
+            <span className="scenario-sep" aria-hidden="true" />
             <button
               type="button"
-              className="hud-inline-clear"
-              onClick={() => engineRef.current?.clearMeasurements()}
+              className={`hud-scenario-btn auto-btn ${scenarioAutoCycle ? 'active' : ''}`}
+              aria-pressed={scenarioAutoCycle}
+              onClick={onToggleScenarioAutoCycle}
             >
-              {t.viewport.clearRuler}
+              <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+                <path
+                  d="M13.2 7.2A5.2 5.2 0 1 0 12 11.4M13.2 3.8v3.4H9.8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{t.livingWorld.autoCycle}</span>
             </button>
+          </div>
+        </div>
+
+        <div className="hud-runtime-pill mono">
+          <span>{Math.round(hud.fps)} FPS</span>
+          <span>|</span>
+          <span>{hud.renderTier === 'high-gpu' ? 'GPU' : 'SW-PARITY'}</span>
+          {hud.activeTriangles > 0 && (
+            <>
+              <span>|</span>
+              <span>{(hud.activeTriangles / 1000).toFixed(1)}k tris</span>
+            </>
           )}
         </div>
-      </div>
-
-      {/* Bottom-Right Runtime Telemetry Pill */}
-      <div className="hud-runtime-pill mono">
-        <span>{Math.round(hud.fps)} FPS</span>
-        <span>|</span>
-        <span>{hud.renderTier === 'high-gpu' ? 'GPU' : 'SW-PARITY'}</span>
-        {hud.activeTriangles > 0 && (
-          <>
-            <span>|</span>
-            <span>{(hud.activeTriangles / 1000).toFixed(1)}k tris</span>
-          </>
-        )}
       </div>
     </section>
   );

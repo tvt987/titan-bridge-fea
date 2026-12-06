@@ -127,3 +127,14 @@ export {
   type PylonBuildConfig,
   type MarineFleetRefs,
 } from './nordicFjordAssets';
+
+export {
+  buildLivingBridgeActors,
+  updateLivingBridgeActors,
+  type DeckDisplacementSample,
+  type SampleDeckFn,
+  type LivingBridgeActorsConfig,
+  type LivingBridgeUpdateInput,
+  type LivingBridgeTelemetryOutput,
+  type LivingBridgeActorsHandle,
+} from './livingBridgeActors';

@@ -66,6 +66,18 @@ export interface TranslationBundle {
     webglFallbackTitle: string;
     webglFallbackNote: string;
   };
+  livingWorld: {
+    barLabel: string;
+    autoCycle: string;
+    phaseAmbient: string;
+    phaseHeavyConvoy: string;
+    phaseStormGust: string;
+    phaseDroneScan: string;
+    descAmbient: string;
+    descHeavyConvoy: string;
+    descStormGust: string;
+    descDroneScan: string;
+  };
   kpis: {
     vonMises: string;
     flutterTwist: string;
@@ -239,6 +251,18 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       webglFallbackTitle: 'Nordic Fjord Elevation Fallback',
       webglFallbackNote: 'WebGL2 unavailable; analytical FEA solver remains live.',
     },
+    livingWorld: {
+      barLabel: 'Live Scenario',
+      autoCycle: 'Auto',
+      phaseAmbient: 'Ambient Flow',
+      phaseHeavyConvoy: 'Heavy Convoy',
+      phaseStormGust: 'Storm Gust',
+      phaseDroneScan: 'Drone Scan',
+      descAmbient: 'Freight rail & survey boat cruising; engineer calibrating laser theodolite',
+      descHeavyConvoy: 'Electric freight train & heavy convoy crossing mid-span with cable load wave',
+      descStormGust: 'Force 12 crosswind streamlines sweeping deck; Den Hartog TMD stabilizing',
+      descDroneScan: 'Inspection drone ascending pylon with cyan LiDAR scan fan as engineer logs FoS',
+    },
     kpis: {
       vonMises: 'Peak Von Mises',
       flutterTwist: 'Flutter Twist',
@@ -409,6 +433,18 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       hintMeasure: 'Nhấn 2 điểm trên cầu để đo khoảng cách thực',
       webglFallbackTitle: 'Mặt Đứng Cầu Vịnh Fjord Dự Phòng',
       webglFallbackNote: 'WebGL2 không khả dụng; bộ giải FEA vẫn hoạt động chính xác.',
+    },
+    livingWorld: {
+      barLabel: 'Kịch Bản Sống',
+      autoCycle: 'Tự Động',
+      phaseAmbient: 'Giao Thông Thường',
+      phaseHeavyConvoy: 'Đoàn Tàu Tải Nặng',
+      phaseStormGust: 'Thử Gió Bão Cấp 12',
+      phaseDroneScan: 'Drone Quét Trụ Cầu',
+      descAmbient: 'Tàu hàng và tàu khảo sát di chuyển êm; kỹ sư hiệu chuẩn máy kinh vĩ laser',
+      descHeavyConvoy: 'Đoàn tàu điện và xe tải nặng vượt giữa nhịp, sóng ứng suất lan trên cáp',
+      descStormGust: 'Dòng gió bão cấp 12 quét ngang mặt cầu; bộ giảm chấn TMD ổn định dao động',
+      descDroneScan: 'Drone bay dọc trụ tháp quét LiDAR xanh lơ; kỹ sư ghi nhận hệ số an toàn',
     },
     kpis: {
       vonMises: 'Ứng Suất Von Mises',
