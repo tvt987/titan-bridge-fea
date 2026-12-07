@@ -42,7 +42,9 @@ export interface LivingBridgeTelemetryOutput {
   readonly trainSpanU: number;
   readonly loadWaveIntensity: number;
   readonly droneWorldPos: readonly [number, number, number];
-  readonly engineerWorldPos: readonly [number, number, number];
+  readonly cableBotWorldPos: readonly [number, number, number];
+  readonly gantryWorldPos: readonly [number, number, number];
+  readonly ferryWorldPos: readonly [number, number, number];
 }
 
 interface TrainUnit {
@@ -68,9 +70,24 @@ interface GustStreakUnit {
 
 export interface LivingBridgeActorsHandle {
   readonly rootGroup: THREE.Group;
-  readonly engineerWorldPos: readonly [number, number, number];
+  readonly cableBotGroup: THREE.Group;
+  readonly cableBotRollers: readonly THREE.Object3D[];
+  readonly cableBotSensorArm: THREE.Group;
+  readonly cableBotStrobeAmberMat: THREE.MeshStandardMaterial;
+  readonly cableBotStrobeCyanMat: THREE.MeshBasicMaterial;
+  readonly ultrasonicRings: readonly THREE.Mesh[];
+  readonly ultrasonicRingMat: THREE.MeshBasicMaterial;
+  readonly ultrasonicConeMat: THREE.MeshBasicMaterial;
+  readonly hangerScanCollar: THREE.Mesh;
+  readonly hangerScanCollarMat: THREE.MeshBasicMaterial;
+  readonly hangerRopeInst: THREE.InstancedMesh;
+  readonly hangerStationsU: readonly number[];
+  readonly underDeckGantryGroup: THREE.Group;
+  readonly gantryScanFanMat: THREE.MeshBasicMaterial;
+  readonly gantryScanBar: THREE.Mesh;
+  readonly gantryBeaconMat: THREE.MeshStandardMaterial;
   readonly droneGroup: THREE.Group;
-  readonly surveyVesselGroup: THREE.Group;
+  readonly electricFerryGroup: THREE.Group;
   readonly trainUnits: readonly TrainUnit[];
   readonly heavyTrucks: readonly HeavyTruckUnit[];
   readonly loadWaveGroup: THREE.Group;
@@ -78,84 +95,108 @@ export interface LivingBridgeActorsHandle {
   readonly loadWaveRingMat: THREE.MeshBasicMaterial;
   readonly loadWaveArcMat: THREE.MeshBasicMaterial;
   readonly pantographSparkMat: THREE.MeshBasicMaterial;
-  readonly engineerBodyGroup: THREE.Group;
-  readonly engineerHeadGroup: THREE.Group;
-  readonly engineerLeftArm: THREE.Group;
-  readonly engineerRightArm: THREE.Group;
-  readonly tabletScreenMat: THREE.MeshStandardMaterial;
-  readonly theodoliteHeadGroup: THREE.Group;
-  readonly laserCoreMesh: THREE.Mesh;
-  readonly laserGlowMesh: THREE.Mesh;
-  readonly laserCoreMat: THREE.MeshBasicMaterial;
-  readonly laserGlowMat: THREE.MeshBasicMaterial;
-  readonly laserReticleGroup: THREE.Group;
   readonly droneRotors: readonly THREE.Object3D[];
   readonly droneStrobeMat: THREE.MeshBasicMaterial;
   readonly droneGimbalGroup: THREE.Group;
   readonly lidarFanMesh: THREE.Mesh;
   readonly lidarFanMat: THREE.MeshBasicMaterial;
   readonly lidarSweepBar: THREE.Mesh;
-  readonly surveyRadarBar: THREE.Object3D;
-  readonly surveyBeaconMat: THREE.MeshStandardMaterial;
+  readonly ferryRadarBar: THREE.Object3D;
+  readonly ferryBeaconMat: THREE.MeshStandardMaterial;
   readonly gustStreaks: readonly GustStreakUnit[];
   readonly gustStreakMat: THREE.MeshBasicMaterial;
   readonly tmdHaloRing: THREE.Mesh;
   readonly tmdHaloMat: THREE.MeshBasicMaterial;
   // Mutable runtime state (zero allocations per frame)
   trainLeadX: number;
+  cableBotU: number;
+  gantryX: number;
   lastPhase: BridgeScenarioPhaseId;
+  readonly cableBotPos: THREE.Vector3;
   readonly dronePos: THREE.Vector3;
   readonly droneTargetPos: THREE.Vector3;
   readonly droneLookTarget: THREE.Vector3;
-  readonly laserOriginWorld: THREE.Vector3;
-  readonly laserTargetWorld: THREE.Vector3;
   readonly scratchA: THREE.Vector3;
   readonly scratchB: THREE.Vector3;
   readonly scratchC: THREE.Vector3;
+  readonly scratchD: THREE.Vector3;
+  readonly scratchE: THREE.Vector3;
+  readonly scratchMat4: THREE.Matrix4;
   readonly scratchQuat: THREE.Quaternion;
   readonly scratchEuler: THREE.Euler;
   readonly halfSpan: number;
   readonly worldSpan: number;
   readonly deckY: number;
   readonly deckDepth: number;
+  readonly deckWidth: number;
   readonly pylonTopY: number;
+  readonly cableYTop: number;
+  readonly cableYLow: number;
+  readonly cableZTop: number;
+  readonly cableZLow: number;
   readonly telemetryOut: {
     trainCenterX: number;
     trainSpanU: number;
     loadWaveIntensity: number;
     droneWorldPos: [number, number, number];
-    engineerWorldPos: [number, number, number];
+    cableBotWorldPos: [number, number, number];
+    gantryWorldPos: [number, number, number];
+    ferryWorldPos: [number, number, number];
   };
 }
 
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const Z_WORLD_AXIS = new THREE.Vector3(0, 0, 1);
 const TRAIN_TRACK_Z = 1.78;
-// Lower-right foreground Norwegian granite cliffside survey promontory (clean framing in FJORD_SPAN!)
-const SURVEY_PLATFORM_POS: readonly [number, number, number] = [-41.7, 20.8, 90.4];
-const THEODOLITE_LOCAL_POS: readonly [number, number, number] = [-1.15, 2.02, -0.52];
+const HANGER_STATION_COUNT = 13;
 
-function createGraniteOutcropGeometry(): THREE.BufferGeometry {
-  // Multi-tier chamfered fjord rock promontory rising smoothly from seafloor to platform base
-  const geo = new THREE.CylinderGeometry(3.55, 7.4, 23.0, 9, 5);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const ang = Math.atan2(z, x);
-    const hNorm = (y + 11.5) / 23.0;
-    const facet = 1.0 + 0.16 * Math.sin(ang * 3.0 + hNorm * 4.2) + 0.09 * Math.cos(ang * 5.0 - hNorm * 3.0);
-    // Bias wider flare toward +X/+Z bottom-right corner so rock looks anchored to coastal headland
-    const cornerFlare = (1.0 - hNorm) * 1.4;
-    pos.setX(i, x * facet + cornerFlare * 0.85);
-    pos.setZ(i, z * facet + cornerFlare * 0.72);
-  }
-  geo.computeVertexNormals();
-  return geo;
+/**
+ * Evaluates exact 3D point on the cradled parabolic main suspension cable (zero allocations).
+ */
+export function evalMainParabolicCablePoint(
+  u: number,
+  zSign: -1 | 1,
+  halfSpan: number,
+  yTop: number,
+  yLow: number,
+  zTop: number,
+  zLow: number,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const s = 2.0 * u - 1.0;
+  const s2 = s * s;
+  out.set(
+    s * halfSpan,
+    yLow + (yTop - yLow) * s2,
+    zSign * (zLow + (zTop - zLow) * s2),
+  );
+  return out;
+}
+
+/**
+ * Evaluates analytical unit tangent vector along the parabolic main suspension cable (+X direction).
+ */
+export function evalMainParabolicCableTangent(
+  u: number,
+  zSign: -1 | 1,
+  halfSpan: number,
+  yTop: number,
+  yLow: number,
+  zTop: number,
+  zLow: number,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const s = 2.0 * u - 1.0;
+  out.set(
+    halfSpan,
+    2.0 * (yTop - yLow) * s,
+    zSign * 2.0 * (zTop - zLow) * s,
+  );
+  return out.normalize();
 }
 
 function createLidarFanGeometry(length: number, halfWidth: number): THREE.BufferGeometry {
-  // Crisp volumetric triangular fan extending along +Z from drone gimbal aperture
+  // Crisp volumetric triangular fan extending along +Z from gimbal aperture
   const positions = new Float32Array([
     0, 0, 0,
     -halfWidth, -halfWidth * 0.28, length,
@@ -170,529 +211,530 @@ function createLidarFanGeometry(length: number, halfWidth: number): THREE.Buffer
   return geo;
 }
 
-function buildSculptedStructuralEngineer(reg: DisposableRegistry): {
-  root: THREE.Group;
-  bodyGroup: THREE.Group;
-  headGroup: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  tabletScreenMat: THREE.MeshStandardMaterial;
-} {
-  const root = new THREE.Group();
-  const bodyGroup = new THREE.Group();
-  root.add(bodyGroup);
+// ---------------------------------------------------------------------------
+// 1. Twin Parabolic Main Suspension Cables, Crown Saddles & Hanger Ropes
+// ---------------------------------------------------------------------------
 
-  // Materials (emissive self-lit highlights with zero dynamic point lights)
-  const skinMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#f2c6a0',
-      emissive: new THREE.Color('#3b2112'),
-      emissiveIntensity: 0.12,
-      roughness: 0.54,
-      metalness: 0.02,
-    }),
-  );
-  const hairMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#2b1e16', roughness: 0.78, metalness: 0.04 }),
-  );
-  const scleraMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.28,
-      roughness: 0.2,
-    }),
-  );
-  const irisMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.18, metalness: 0.1 }),
-  );
-  const catchlightMat = reg.track(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  const browMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#382317', roughness: 0.8 }),
-  );
-  const mouthMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#b84c48', roughness: 0.48 }),
-  );
-  const helmetMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      emissive: new THREE.Color('#713f12'),
-      emissiveIntensity: 0.14,
-      roughness: 0.24,
-      metalness: 0.12,
-    }),
-  );
-  const headlampMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#e0f2fe',
-      emissive: new THREE.Color('#38bdf8'),
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
-    }),
-  );
-  const jacketMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#1d3557', roughness: 0.62, metalness: 0.08 }),
-  );
-  const vestMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#a3e635',
-      emissive: new THREE.Color('#4d7c0f'),
-      emissiveIntensity: 0.22,
-      roughness: 0.44,
-      metalness: 0.06,
-    }),
-  );
-  const reflectiveMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#f8fafc',
-      emissive: new THREE.Color('#cbd5e1'),
-      emissiveIntensity: 0.45,
-      roughness: 0.22,
-      metalness: 0.68,
-    }),
-  );
-  const pantsMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78, metalness: 0.04 }),
-  );
-  const bootMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#3b281c', roughness: 0.68, metalness: 0.12 }),
-  );
-  const tabletBodyMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.35, metalness: 0.62 }),
-  );
-  const tabletScreenMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: new THREE.Color('#22d3ee'),
-      emissiveIntensity: 2.1,
-      roughness: 0.14,
-    }),
-  );
-
-  // Legs & Steel-Toe Boots (planted firmly at y = 0)
-  const bootGeo = reg.track(new THREE.BoxGeometry(0.26, 0.22, 0.44));
-  const legGeo = reg.track(new THREE.CylinderGeometry(0.145, 0.125, 1.38, 10));
-  for (const xSign of [-1, 1]) {
-    const boot = new THREE.Mesh(bootGeo, bootMat);
-    boot.position.set(xSign * 0.22, 0.11, 0.06);
-    boot.castShadow = true;
-    root.add(boot);
-
-    const leg = new THREE.Mesh(legGeo, pantsMat);
-    leg.position.set(xSign * 0.22, 0.88, 0);
-    leg.castShadow = true;
-    root.add(leg);
-  }
-
-  // Pelvis / Belt
-  const pelvis = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.74, 0.26, 0.4)), pantsMat);
-  pelvis.position.set(0, 1.56, 0);
-  bodyGroup.add(pelvis);
-
-  // Tailored Nordic Weatherproof Jacket + High-Vis Reflective Safety Vest
-  const torso = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.42, 0.36, 1.06, 12)), jacketMat);
-  torso.scale.set(1.04, 1.0, 0.66);
-  torso.position.set(0, 2.16, 0);
-  torso.castShadow = true;
-  bodyGroup.add(torso);
-
-  const vest = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.45, 0.39, 0.94, 12)), vestMat);
-  vest.scale.set(1.04, 1.0, 0.7);
-  vest.position.set(0, 2.14, 0.01);
-  vest.castShadow = true;
-  bodyGroup.add(vest);
-
-  // Crisp Twin Horizontal + Vertical High-Vis Reflective Safety Stripes
-  const stripeHGeo = reg.track(new THREE.CylinderGeometry(0.462, 0.428, 0.11, 12));
-  const stripeH1 = new THREE.Mesh(stripeHGeo, reflectiveMat);
-  stripeH1.scale.set(1.04, 1.0, 0.71);
-  stripeH1.position.set(0, 1.94, 0.01);
-  const stripeH2 = new THREE.Mesh(stripeHGeo, reflectiveMat);
-  stripeH2.scale.set(1.06, 1.0, 0.72);
-  stripeH2.position.set(0, 2.28, 0.01);
-  bodyGroup.add(stripeH1, stripeH2);
-
-  for (const xSign of [-1, 1]) {
-    const vStrap = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.11, 0.82, 0.62)), reflectiveMat);
-    vStrap.position.set(xSign * 0.2, 2.22, 0.01);
-    bodyGroup.add(vStrap);
-  }
-
-  // Collar & Neck
-  const collar = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.2, 0.26, 0.14, 10)), jacketMat);
-  collar.position.set(0, 2.71, 0);
-  const neck = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.12, 0.14, 0.22, 10)), skinMat);
-  neck.position.set(0, 2.82, 0);
-  bodyGroup.add(collar, neck);
-
-  // Head Group (100% OPEN, BRIGHT, EXPRESSIVE +Z FACE — hair tilted strictly backward!)
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 3.08, 0);
-  bodyGroup.add(headGroup);
-
-  const headR = 0.35;
-  const cranium = new THREE.Mesh(reg.track(new THREE.SphereGeometry(headR, 18, 14)), skinMat);
-  cranium.scale.set(0.95, 1.04, 0.96);
-  cranium.castShadow = true;
-  headGroup.add(cranium);
-
-  // Hair dome strictly tilted backward (thetaLength <= PI * 0.46, rotation.x = -0.62, z = -0.09)
-  const hairDome = new THREE.Mesh(
-    reg.track(new THREE.SphereGeometry(headR * 1.05, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.46)),
-    hairMat,
-  );
-  hairDome.rotation.x = -0.62;
-  hairDome.position.set(0, 0.04, -0.09);
-  headGroup.add(hairDome);
-
-  // Rear nape hair cap (strictly behind Z < 0)
-  const hairBack = new THREE.Mesh(reg.track(new THREE.SphereGeometry(headR * 0.86, 12, 10)), hairMat);
-  hairBack.position.set(0, -0.04, -0.15);
-  headGroup.add(hairBack);
-
-  // Ears
-  const earGeo = reg.track(new THREE.SphereGeometry(0.072, 8, 8));
-  for (const xSign of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.scale.set(0.55, 1.15, 0.72);
-    ear.position.set(xSign * (headR * 0.94), -0.01, -0.01);
-    headGroup.add(ear);
-  }
-
-  // Distinct 3D Eyes: White Sclera + Dark Iris + Bright White Catchlight
-  const scleraGeo = reg.track(new THREE.SphereGeometry(0.064, 10, 8));
-  const irisGeo = reg.track(new THREE.SphereGeometry(0.039, 10, 8));
-  const catchGeo = reg.track(new THREE.SphereGeometry(0.015, 6, 6));
-  const browGeo = reg.track(new THREE.BoxGeometry(0.11, 0.028, 0.028));
-
-  for (const xSign of [-1, 1]) {
-    const ex = xSign * 0.125;
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.position.set(ex, 0.025, headR * 0.84);
-    headGroup.add(sclera);
-
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(ex, 0.025, headR * 0.94);
-    headGroup.add(iris);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(ex + 0.016, 0.042, headR * 1.03);
-    headGroup.add(catchlight);
-
-    const brow = new THREE.Mesh(browGeo, browMat);
-    brow.position.set(ex, 0.11, headR * 0.89);
-    brow.rotation.z = -xSign * 0.12;
-    headGroup.add(brow);
-  }
-
-  // Sculpted 3D Nose
-  const nose = new THREE.Mesh(reg.track(new THREE.ConeGeometry(0.042, 0.11, 8)), skinMat);
-  nose.rotation.x = Math.PI * 0.42;
-  nose.position.set(0, -0.03, headR * 0.96);
-  headGroup.add(nose);
-
-  // Expressive Warm Smiling Mouth (upward arc)
-  const smile = new THREE.Mesh(
-    reg.track(new THREE.TorusGeometry(0.082, 0.018, 6, 14, Math.PI)),
-    mouthMat,
-  );
-  smile.rotation.z = Math.PI;
-  smile.position.set(0, -0.105, headR * 0.87);
-  headGroup.add(smile);
-
-  // Crisp Scandinavian Yellow Civil Safety Hard Hat (perched high & tilted back so face stays 100% open!)
-  const helmetGroup = new THREE.Group();
-  helmetGroup.position.set(0, 0.13, -0.03);
-  helmetGroup.rotation.x = -0.2;
-  headGroup.add(helmetGroup);
-
-  const helmetCrown = new THREE.Mesh(
-    reg.track(new THREE.SphereGeometry(headR * 1.18, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
-    helmetMat,
-  );
-  helmetCrown.castShadow = true;
-  helmetGroup.add(helmetCrown);
-
-  const helmetRidge = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.11, 0.1, 0.62)), helmetMat);
-  helmetRidge.position.set(0, headR * 1.14, 0);
-  helmetGroup.add(helmetRidge);
-
-  const helmetBrim = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.46, 0.48, 0.045, 18)), helmetMat);
-  helmetBrim.scale.set(0.98, 1.0, 1.16);
-  helmetBrim.position.set(0, 0.02, 0.06);
-  helmetGroup.add(helmetBrim);
-
-  const headlamp = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.16, 0.09, 0.08)), headlampMat);
-  headlamp.position.set(0, 0.17, 0.42);
-  helmetGroup.add(headlamp);
-
-  // Articulated Left Arm holding Illuminated Rugged FEA Field Tablet
-  const leftArm = new THREE.Group();
-  leftArm.position.set(0.52, 2.52, 0.02);
-  bodyGroup.add(leftArm);
-
-  const upperArmGeo = reg.track(new THREE.CylinderGeometry(0.115, 0.1, 0.58, 10));
-  const foreArmGeo = reg.track(new THREE.CylinderGeometry(0.095, 0.082, 0.54, 10));
-  const handGeo = reg.track(new THREE.SphereGeometry(0.085, 10, 8));
-
-  const lUpper = new THREE.Mesh(upperArmGeo, jacketMat);
-  lUpper.position.set(0.04, -0.25, 0.06);
-  lUpper.rotation.x = -0.42;
-  lUpper.rotation.z = 0.15;
-  leftArm.add(lUpper);
-
-  const lFore = new THREE.Mesh(foreArmGeo, jacketMat);
-  lFore.position.set(0.02, -0.45, 0.36);
-  lFore.rotation.x = -1.25;
-  leftArm.add(lFore);
-
-  const lHand = new THREE.Mesh(handGeo, skinMat);
-  lHand.position.set(-0.02, -0.48, 0.64);
-  leftArm.add(lHand);
-
-  // Illuminated Rugged FEA Tablet
-  const tabletGroup = new THREE.Group();
-  tabletGroup.position.set(-0.04, -0.39, 0.72);
-  tabletGroup.rotation.set(-0.55, 0.18, 0.06);
-  leftArm.add(tabletGroup);
-
-  const tabletCase = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.56, 0.4, 0.055)), tabletBodyMat);
-  const tabletScreen = new THREE.Mesh(reg.track(new THREE.PlaneGeometry(0.46, 0.3)), tabletScreenMat);
-  tabletScreen.position.z = 0.032;
-  tabletGroup.add(tabletCase, tabletScreen);
-
-  // Articulated Right Arm adjusting the Tripod Laser Theodolite
-  const rightArm = new THREE.Group();
-  rightArm.position.set(-0.52, 2.52, 0.02);
-  bodyGroup.add(rightArm);
-
-  const rUpper = new THREE.Mesh(upperArmGeo, jacketMat);
-  rUpper.position.set(-0.06, -0.22, 0.14);
-  rUpper.rotation.x = -0.78;
-  rUpper.rotation.z = -0.18;
-  rightArm.add(rUpper);
-
-  const rFore = new THREE.Mesh(foreArmGeo, jacketMat);
-  rFore.position.set(-0.14, -0.34, 0.5);
-  rFore.rotation.x = -1.38;
-  rFore.rotation.y = 0.16;
-  rightArm.add(rFore);
-
-  const rHand = new THREE.Mesh(handGeo, skinMat);
-  rHand.position.set(-0.18, -0.36, 0.78);
-  rightArm.add(rHand);
-
-  return { root, bodyGroup, headGroup, leftArm, rightArm, tabletScreenMat };
-}
-
-function buildSurveyPlatformAndTheodolite(
+function buildMainParabolicSuspensionCables(
   rootGroup: THREE.Group,
-  concreteMat: THREE.MeshStandardMaterial,
+  halfSpan: number,
+  deckY: number,
+  deckWidth: number,
+  yTop: number,
+  yLow: number,
+  zTop: number,
+  zLow: number,
   titaniumMat: THREE.MeshStandardMaterial,
   reg: DisposableRegistry,
 ): {
-  engineerBodyGroup: THREE.Group;
-  engineerHeadGroup: THREE.Group;
-  engineerLeftArm: THREE.Group;
-  engineerRightArm: THREE.Group;
-  tabletScreenMat: THREE.MeshStandardMaterial;
-  theodoliteHeadGroup: THREE.Group;
-  laserOriginWorld: THREE.Vector3;
+  hangerRopeInst: THREE.InstancedMesh;
+  hangerStationsU: number[];
 } {
-  const stationGroup = new THREE.Group();
-  stationGroup.position.set(SURVEY_PLATFORM_POS[0], SURVEY_PLATFORM_POS[1], SURVEY_PLATFORM_POS[2]);
-  rootGroup.add(stationGroup);
-
-  const graniteMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#425264', roughness: 0.9, metalness: 0.05 }),
-  );
-  const deckSteelMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#1e2c42', roughness: 0.56, metalness: 0.62 }),
-  );
-  const safetyYellowMat = reg.track(
+  const mainCableMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: '#eab308',
-      emissive: new THREE.Color('#713f12'),
-      emissiveIntensity: 0.18,
+      color: '#e6eef7',
+      roughness: 0.26,
+      metalness: 0.86,
+    }),
+  );
+  const clampBandMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#334155',
       roughness: 0.34,
-      metalness: 0.38,
+      metalness: 0.78,
     }),
   );
-  const darkMetalMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.38, metalness: 0.72 }),
-  );
-  const tripodLegMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.32, metalness: 0.45 }),
-  );
-  const emeraldLensMat = reg.track(
+  const hangerMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: '#34d399',
-      emissive: new THREE.Color('#10b981'),
+      color: '#cbd5e1',
+      roughness: 0.3,
+      metalness: 0.82,
+    }),
+  );
+
+  const tmpPt = new THREE.Vector3();
+  const tmpTan = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const dummy = new THREE.Object3D();
+
+  // Main span parabolic suspension cables (front +Z and rear -Z)
+  for (const zSign of [-1, 1] as const) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 32; i++) {
+      const u = i / 32;
+      pts.push(
+        evalMainParabolicCablePoint(u, zSign, halfSpan, yTop, yLow, zTop, zLow, new THREE.Vector3()),
+      );
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const cableGeo = reg.track(new THREE.TubeGeometry(curve, 48, 0.34, 10, false));
+    const cableMesh = new THREE.Mesh(cableGeo, mainCableMat);
+    cableMesh.castShadow = true;
+    rootGroup.add(cableMesh);
+
+    // Parabolic Backstay Main Cables sweeping from each pylon crown to headland anchor blocks
+    for (const side of [-1, 1] as const) {
+      const bPts: THREE.Vector3[] = [];
+      const xStart = side * halfSpan;
+      const xEnd = side * 75.5;
+      const yEnd = deckY - 1.2;
+      for (let j = 0; j <= 12; j++) {
+        const t = j / 12;
+        const bx = xStart + (xEnd - xStart) * t;
+        const sag = Math.sin(t * Math.PI) * 1.4;
+        const by = yTop + (yEnd - yTop) * Math.pow(t, 0.92) - sag;
+        const bz = zSign * (zTop + (zLow - zTop) * t);
+        bPts.push(new THREE.Vector3(bx, by, bz));
+      }
+      const bCurve = new THREE.CatmullRomCurve3(bPts);
+      const bGeo = reg.track(new THREE.TubeGeometry(bCurve, 18, 0.32, 8, false));
+      const bMesh = new THREE.Mesh(bGeo, mainCableMat);
+      rootGroup.add(bMesh);
+    }
+  }
+
+  // Sculpted Machined-Titanium Tower Crown Main Cable Saddles (4 saddles)
+  const saddleGeo = reg.track(new THREE.BoxGeometry(2.6, 1.05, 0.96));
+  const saddleInst = new THREE.InstancedMesh(saddleGeo, titaniumMat, 4);
+  let sIdx = 0;
+  for (const side of [-1, 1] as const) {
+    for (const zSign of [-1, 1] as const) {
+      dummy.position.set(side * halfSpan, yTop - 0.05, zSign * zTop);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      saddleInst.setMatrixAt(sIdx++, dummy.matrix);
+    }
+  }
+  saddleInst.instanceMatrix.needsUpdate = true;
+  rootGroup.add(saddleInst);
+
+  // Machined Cable Clamp Bands + Vertical Suspender Hanger Ropes along the main span
+  const hangerStationsU: number[] = [];
+  for (let i = 0; i < HANGER_STATION_COUNT; i++) {
+    hangerStationsU.push(0.08 + (i / (HANGER_STATION_COUNT - 1)) * 0.84);
+  }
+
+  const bandGeo = reg.track(new THREE.CylinderGeometry(0.45, 0.45, 0.72, 10));
+  const bandInst = new THREE.InstancedMesh(bandGeo, clampBandMat, HANGER_STATION_COUNT * 2);
+  let bCursor = 0;
+  for (const zSign of [-1, 1] as const) {
+    for (let i = 0; i < hangerStationsU.length; i++) {
+      const u = hangerStationsU[i];
+      evalMainParabolicCablePoint(u, zSign, halfSpan, yTop, yLow, zTop, zLow, tmpPt);
+      evalMainParabolicCableTangent(u, zSign, halfSpan, yTop, yLow, zTop, zLow, tmpTan);
+      tmpQuat.setFromUnitVectors(UP_AXIS, tmpTan);
+      dummy.position.copy(tmpPt);
+      dummy.quaternion.copy(tmpQuat);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bandInst.setMatrixAt(bCursor++, dummy.matrix);
+    }
+  }
+  bandInst.instanceMatrix.needsUpdate = true;
+  rootGroup.add(bandInst);
+
+  const unitHangerGeo = reg.track(new THREE.CylinderGeometry(0.058, 0.058, 1.0, 6));
+  const hangerRopeInst = new THREE.InstancedMesh(unitHangerGeo, hangerMat, HANGER_STATION_COUNT * 2);
+  // Pre-seed initial vertical hanger matrices (updated live each frame to follow deck sag & cutaway)
+  const anchorZ = deckWidth * 0.475;
+  let hCursor = 0;
+  for (const zSign of [-1, 1] as const) {
+    for (let i = 0; i < hangerStationsU.length; i++) {
+      const u = hangerStationsU[i];
+      evalMainParabolicCablePoint(u, zSign, halfSpan, yTop, yLow, zTop, zLow, tmpPt);
+      const pDeck = new THREE.Vector3(tmpPt.x, deckY + 0.25, zSign * anchorZ);
+      const dir = new THREE.Vector3().subVectors(tmpPt, pDeck);
+      const len = dir.length();
+      dummy.position.copy(pDeck).addScaledVector(dir, 0.5);
+      dummy.quaternion.setFromUnitVectors(UP_AXIS, dir.normalize());
+      dummy.scale.set(1, Math.max(0.05, len), 1);
+      dummy.updateMatrix();
+      hangerRopeInst.setMatrixAt(hCursor++, dummy.matrix);
+    }
+  }
+  hangerRopeInst.instanceMatrix.needsUpdate = true;
+  rootGroup.add(hangerRopeInst);
+
+  return { hangerRopeInst, hangerStationsU };
+}
+
+// ---------------------------------------------------------------------------
+// 2. Primary Non-Human Actor A: Articulated Main-Cable Climbing Inspection Robot
+// ---------------------------------------------------------------------------
+
+function buildCableClimbingRobot(
+  rootGroup: THREE.Group,
+  titaniumMat: THREE.MeshStandardMaterial,
+  reg: DisposableRegistry,
+): {
+  cableBotGroup: THREE.Group;
+  rollers: THREE.Object3D[];
+  sensorArm: THREE.Group;
+  strobeAmberMat: THREE.MeshStandardMaterial;
+  strobeCyanMat: THREE.MeshBasicMaterial;
+  ultrasonicRings: THREE.Mesh[];
+  ultrasonicRingMat: THREE.MeshBasicMaterial;
+  ultrasonicConeMat: THREE.MeshBasicMaterial;
+  hangerScanCollar: THREE.Mesh;
+  hangerScanCollarMat: THREE.MeshBasicMaterial;
+} {
+  const cableBotGroup = new THREE.Group();
+  cableBotGroup.name = 'tvt-cable-climbing-robot';
+  rootGroup.add(cableBotGroup);
+
+  const amberHullMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: new THREE.Color('#92400e'),
+      emissiveIntensity: 0.28,
+      roughness: 0.28,
+      metalness: 0.36,
+    }),
+  );
+  const gunmetalMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.42,
+      metalness: 0.72,
+    }),
+  );
+  const rubberRollerMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.85,
+      metalness: 0.12,
+    }),
+  );
+  const workLedMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#e0f2fe',
+      emissive: new THREE.Color('#7dd3fc'),
+      emissiveIntensity: 2.6,
+      roughness: 0.14,
+    }),
+  );
+  const strobeAmberMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: new THREE.Color('#f59e0b'),
       emissiveIntensity: 3.0,
-      roughness: 0.12,
-    }),
-  );
-  const consoleGlowMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: new THREE.Color('#0ea5e9'),
-      emissiveIntensity: 1.9,
       roughness: 0.18,
     }),
   );
-
-  // 1. Sculpted Granite Cliff Promontory Outcrop reaching cleanly into the fjord water
-  const rockMesh = new THREE.Mesh(reg.track(createGraniteOutcropGeometry()), graniteMat);
-  rockMesh.position.set(0.75, -11.9, 0.55);
-  rockMesh.castShadow = true;
-  rockMesh.receiveShadow = true;
-  stationGroup.add(rockMesh);
-
-  // Crisp waterline surf foam ring around granite base at world y = 0.14 (local y = -20.66)
-  const foamRing = new THREE.Mesh(
-    reg.track(new THREE.RingGeometry(6.6, 8.1, 20)),
-    reg.track(new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.52, depthWrite: false })),
+  const strobeCyanMat = reg.track(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
+  const ultrasonicRingMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: '#22d3ee',
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   );
-  foamRing.rotation.x = -Math.PI / 2;
-  foamRing.position.set(1.5, -SURVEY_PLATFORM_POS[1] + 0.14, 1.2);
-  stationGroup.add(foamRing);
+  const ultrasonicConeMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const hangerScanCollarMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: '#67e8f9',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
 
-  // 2. Concrete Foundation Plinth + Cantilevered Titanium-Steel Observation Deck
-  const plinth = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.2, 1.15, 4.1)), concreteMat);
-  plinth.position.set(0.25, -0.78, 0.15);
-  plinth.castShadow = true;
-  plinth.receiveShadow = true;
-  stationGroup.add(plinth);
+  // Fore & Aft Articulated Split-Clamp Drive Bogies wrapping 360 deg around the cable (+X axis!)
+  const clampRingGeo = reg.track(new THREE.TorusGeometry(0.62, 0.16, 10, 18));
+  clampRingGeo.rotateY(Math.PI / 2);
+  const jawGeo = reg.track(new THREE.BoxGeometry(0.55, 0.24, 1.56));
+  const rollerGeo = reg.track(new THREE.CylinderGeometry(0.24, 0.24, 0.26, 10));
+  rollerGeo.rotateX(Math.PI / 2);
+  const rollerRimGeo = reg.track(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 8));
+  rollerRimGeo.rotateX(Math.PI / 2);
 
-  const deckPlate = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.9, 0.28, 4.5)), deckSteelMat);
-  deckPlate.position.set(0, -0.14, 0);
-  deckPlate.receiveShadow = true;
-  stationGroup.add(deckPlate);
+  const rollers: THREE.Object3D[] = [];
+  const bogieXs = [-1.62, 1.62];
+  const wheelAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
 
-  const deckTrim = new THREE.Mesh(reg.track(new THREE.BoxGeometry(6.04, 0.14, 4.64)), safetyYellowMat);
-  deckTrim.position.set(0, -0.22, 0);
-  stationGroup.add(deckTrim);
+  for (const bx of bogieXs) {
+    const clampRing = new THREE.Mesh(clampRingGeo, titaniumMat);
+    clampRing.position.set(bx, 0, 0);
+    clampRing.castShadow = true;
+    cableBotGroup.add(clampRing);
 
-  // Diagonal Structural Cantilever Braces into Rock Outcrop
-  const strutGeo = reg.track(new THREE.BoxGeometry(0.22, 2.8, 0.22));
-  for (const xPos of [-2.2, 0.0, 2.2]) {
-    const strut = new THREE.Mesh(strutGeo, titaniumMat);
-    strut.position.set(xPos, -1.55, -1.45);
-    strut.rotation.x = 0.46;
-    stationGroup.add(strut);
+    const upperJaw = new THREE.Mesh(jawGeo, amberHullMat);
+    upperJaw.position.set(bx, 0.68, 0);
+    const lowerJaw = new THREE.Mesh(jawGeo, gunmetalMat);
+    lowerJaw.position.set(bx, -0.68, 0);
+    cableBotGroup.add(upperJaw, lowerJaw);
+
+    for (const ang of wheelAngles) {
+      const wheelPivot = new THREE.Group();
+      wheelPivot.position.set(bx, Math.sin(ang) * 0.56, Math.cos(ang) * 0.56);
+      const tire = new THREE.Mesh(rollerGeo, rubberRollerMat);
+      const hub = new THREE.Mesh(rollerRimGeo, amberHullMat);
+      wheelPivot.add(tire, hub);
+      cableBotGroup.add(wheelPivot);
+      rollers.push(wheelPivot);
+    }
   }
 
-  // High-Vis Safety Guardrails (along fjord-facing -Z edge and left -X edge; camera side open!)
-  const postGeo = reg.track(new THREE.CylinderGeometry(0.055, 0.055, 1.12, 8));
-  const postCoords: readonly [number, number][] = [
-    [-2.85, -2.15],
-    [-1.4, -2.15],
-    [0.05, -2.15],
-    [1.5, -2.15],
-    [2.85, -2.15],
-    [-2.85, -0.6],
-    [-2.85, 0.95],
-  ];
-  for (const [px, pz] of postCoords) {
-    const post = new THREE.Mesh(postGeo, safetyYellowMat);
-    post.position.set(px, 0.56, pz);
-    stationGroup.add(post);
+  // Twin Lateral Titanium Frame Tie-Rods bridging fore & aft drive bogies
+  const tieRodGeo = reg.track(new THREE.CylinderGeometry(0.085, 0.085, 3.55, 8));
+  tieRodGeo.rotateZ(Math.PI / 2);
+  for (const zSign of [-1, 1]) {
+    for (const yOff of [-0.48, 0.48]) {
+      const rod = new THREE.Mesh(tieRodGeo, titaniumMat);
+      rod.position.set(0, yOff, zSign * 0.68);
+      cableBotGroup.add(rod);
+    }
   }
-  const railBackTop = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.76, 0.08, 0.08)), safetyYellowMat);
-  railBackTop.position.set(0, 1.08, -2.15);
-  const railBackMid = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.76, 0.06, 0.06)), safetyYellowMat);
-  railBackMid.position.set(0, 0.58, -2.15);
-  const railLeftTop = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.08, 0.08, 3.16)), safetyYellowMat);
-  railLeftTop.position.set(-2.85, 1.08, -0.6);
-  stationGroup.add(railBackTop, railBackMid, railLeftTop);
 
-  // Illuminated Field Telemetry Console & Anemometer Mast on far-right corner
-  const consoleStand = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.95, 1.42, 0.65)), darkMetalMat);
-  consoleStand.position.set(2.2, 0.71, -1.35);
-  consoleStand.rotation.y = -0.58;
-  stationGroup.add(consoleStand);
+  // Central High-Vis Amber Armored Avionics & Ultrasonic NDT Core Chassis
+  const chassisMain = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.55, 0.96, 1.56)), amberHullMat);
+  chassisMain.position.set(0, 0.86, 0);
+  chassisMain.castShadow = true;
 
-  const consoleScreen = new THREE.Mesh(reg.track(new THREE.PlaneGeometry(0.76, 0.44)), consoleGlowMat);
-  consoleScreen.position.set(1.94, 1.24, -1.16);
-  consoleScreen.rotation.set(-0.34, -0.58, 0);
-  stationGroup.add(consoleScreen);
+  const sideBatteryL = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.05, 0.54, 0.36)), gunmetalMat);
+  sideBatteryL.position.set(0, 0.12, 0.88);
+  const sideBatteryR = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.05, 0.54, 0.36)), gunmetalMat);
+  sideBatteryR.position.set(0, 0.12, -0.88);
 
-  const weatherMast = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.05, 0.075, 3.4, 8)), titaniumMat);
-  weatherMast.position.set(2.55, 1.7, -1.85);
-  const mastBeacon = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.14, 10, 8)), emeraldLensMat);
-  mastBeacon.position.set(2.55, 3.46, -1.85);
-  stationGroup.add(weatherMast, mastBeacon);
+  const silverStripe = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.6, 0.16, 1.6)), titaniumMat);
+  silverStripe.position.set(0, 0.92, 0);
 
-  // 3. Sculpted 3D Structural Engineer standing prominently facing 3/4 toward camera & theodolite
-  const engineer = buildSculptedStructuralEngineer(reg);
-  engineer.root.position.set(0.52, 0.0, 0.12);
-  // Facing camera-left (-0.72 rad puts +Z face 3/4 toward camera (-64, 29, 112) & tripod!)
-  engineer.root.rotation.y = -0.72;
-  stationGroup.add(engineer.root);
+  // Protective Roll-Cage Arch & Dorsal Telemetry Array + Twin Pulsing Beacons
+  const archLeft = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.14, 0.68, 1.48)), gunmetalMat);
+  archLeft.position.set(-0.92, 1.58, 0);
+  const archRight = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.14, 0.68, 1.48)), gunmetalMat);
+  archRight.position.set(0.92, 1.58, 0);
+  const archRoof = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.02, 0.14, 1.48)), gunmetalMat);
+  archRoof.position.set(0, 1.9, 0);
 
-  // 4. Precision Tripod Laser Theodolite Station
-  const tripodGroup = new THREE.Group();
-  tripodGroup.position.set(THEODOLITE_LOCAL_POS[0], 0, THEODOLITE_LOCAL_POS[2]);
-  stationGroup.add(tripodGroup);
+  const radarDish = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.36, 0.24, 0.16, 12)), titaniumMat);
+  radarDish.position.set(-0.45, 2.08, 0);
+  radarDish.rotation.z = 0.22;
 
-  const apexY = THEODOLITE_LOCAL_POS[1] - 0.18;
-  const legSpread = 0.78;
-  const legLen = Math.hypot(legSpread, apexY);
-  const tripodLegGeo = reg.track(new THREE.CylinderGeometry(0.045, 0.038, legLen, 8));
-  const pApex = new THREE.Vector3(0, apexY, 0);
-  const pFoot = new THREE.Vector3();
-  const dir = new THREE.Vector3();
+  const amberBeacon = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.15, 0.18, 0.32, 10)), strobeAmberMat);
+  amberBeacon.position.set(0.55, 2.12, 0.42);
+  const cyanBeacon = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.17, 10, 8)), strobeCyanMat);
+  cyanBeacon.position.set(0.55, 2.12, -0.42);
 
+  // Twin Fore & Aft Work-Flood LED Bars (emissive self-lit, zero dynamic point emitters!)
+  const ledBarGeo = reg.track(new THREE.BoxGeometry(0.1, 0.22, 0.98));
+  const ledFore = new THREE.Mesh(ledBarGeo, workLedMat);
+  ledFore.position.set(1.32, 0.96, 0);
+  const ledAft = new THREE.Mesh(ledBarGeo, workLedMat);
+  ledAft.position.set(-1.32, 0.96, 0);
+
+  cableBotGroup.add(
+    chassisMain,
+    sideBatteryL,
+    sideBatteryR,
+    silverStripe,
+    archLeft,
+    archRight,
+    archRoof,
+    radarDish,
+    amberBeacon,
+    cyanBeacon,
+    ledFore,
+    ledAft,
+  );
+
+  // Articulated Ventral 2-Axis Ultrasonic & Optical NDT Inspection Arm
+  const sensorArm = new THREE.Group();
+  sensorArm.position.set(0, -0.72, 0.38);
+  cableBotGroup.add(sensorArm);
+
+  const armUpper = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.24, 0.72, 0.24)), titaniumMat);
+  armUpper.position.set(0, -0.34, 0.12);
+  const armJoint = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.2, 10, 8)), amberHullMat);
+  armJoint.position.set(0, -0.72, 0.2);
+  const sensorHead = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.68, 0.36, 0.48)), gunmetalMat);
+  sensorHead.position.set(0, -0.96, 0.22);
+  const sensorLens = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.14, 0.14, 0.16, 10)), strobeCyanMat);
+  sensorLens.position.set(0, -1.16, 0.22);
+
+  // Volumetric Cyan Ultrasonic Cone radiating downward onto hanger ropes & cable clamps
+  const scanConeGeo = reg.track(new THREE.ConeGeometry(2.1, 5.4, 14, 1, true));
+  const scanCone = new THREE.Mesh(scanConeGeo, ultrasonicConeMat);
+  scanCone.position.set(0, -3.85, 0.22);
+  sensorArm.add(armUpper, armJoint, sensorHead, sensorLens, scanCone);
+
+  // 3 Concentric Additive Cyan Ultrasonic Crack-Detection Rings coaxially around main cable
+  const ringGeo = reg.track(new THREE.TorusGeometry(1.24, 0.11, 8, 28));
+  ringGeo.rotateY(Math.PI / 2);
+  const ultrasonicRings: THREE.Mesh[] = [];
   for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.35;
-    pFoot.set(Math.cos(a) * legSpread, 0, Math.sin(a) * legSpread);
-    dir.subVectors(pApex, pFoot);
-    const legMesh = new THREE.Mesh(tripodLegGeo, tripodLegMat);
-    legMesh.position.copy(pFoot).addScaledVector(dir, 0.5);
-    legMesh.quaternion.setFromUnitVectors(UP_AXIS, dir.normalize());
-    legMesh.castShadow = true;
-    tripodGroup.add(legMesh);
+    const ring = new THREE.Mesh(ringGeo, ultrasonicRingMat);
+    cableBotGroup.add(ring);
+    ultrasonicRings.push(ring);
   }
 
-  const tribrach = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.26, 0.3, 0.14, 12)), darkMetalMat);
-  tribrach.position.y = apexY + 0.05;
-  tripodGroup.add(tribrach);
-
-  // Rotating Theodolite Optical & Laser Head
-  const theodoliteHeadGroup = new THREE.Group();
-  theodoliteHeadGroup.position.set(0, THEODOLITE_LOCAL_POS[1], 0);
-  tripodGroup.add(theodoliteHeadGroup);
-
-  const yokeL = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.09, 0.42, 0.24)), tripodLegMat);
-  yokeL.position.set(-0.2, 0.04, 0);
-  const yokeR = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.09, 0.42, 0.24)), tripodLegMat);
-  yokeR.position.set(0.2, 0.04, 0);
-  const barrel = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.13, 0.15, 0.62, 12)), darkMetalMat);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.08, 0.06);
-  const emeraldEmitter = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12)), emeraldLensMat);
-  emeraldEmitter.rotation.x = Math.PI / 2;
-  emeraldEmitter.position.set(0, 0.08, 0.38);
-  const statusDisplay = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.22, 0.14, 0.04)), consoleGlowMat);
-  statusDisplay.position.set(0, -0.05, -0.14);
-  theodoliteHeadGroup.add(yokeL, yokeR, barrel, emeraldEmitter, statusDisplay);
-
-  const laserOriginWorld = new THREE.Vector3(
-    SURVEY_PLATFORM_POS[0] + THEODOLITE_LOCAL_POS[0],
-    SURVEY_PLATFORM_POS[1] + THEODOLITE_LOCAL_POS[1] + 0.08,
-    SURVEY_PLATFORM_POS[2] + THEODOLITE_LOCAL_POS[2],
-  );
+  // Dynamic Vertical Hanger-Rope Ultrasonic Scan Collar (slides down nearest hanger rope!)
+  const hangerCollarGeo = reg.track(new THREE.TorusGeometry(0.62, 0.11, 8, 20));
+  hangerCollarGeo.rotateX(Math.PI / 2);
+  const hangerScanCollar = new THREE.Mesh(hangerCollarGeo, hangerScanCollarMat);
+  rootGroup.add(hangerScanCollar);
 
   return {
-    engineerBodyGroup: engineer.bodyGroup,
-    engineerHeadGroup: engineer.headGroup,
-    engineerLeftArm: engineer.leftArm,
-    engineerRightArm: engineer.rightArm,
-    tabletScreenMat: engineer.tabletScreenMat,
-    theodoliteHeadGroup,
-    laserOriginWorld,
+    cableBotGroup,
+    rollers,
+    sensorArm,
+    strobeAmberMat,
+    strobeCyanMat,
+    ultrasonicRings,
+    ultrasonicRingMat,
+    ultrasonicConeMat,
+    hangerScanCollar,
+    hangerScanCollarMat,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 3. Primary Non-Human Actor B: Under-Deck Traveling Structural-Maintenance Gantry
+// ---------------------------------------------------------------------------
+
+function buildUnderDeckMaintenanceGantry(
+  rootGroup: THREE.Group,
+  deckWidth: number,
+  titaniumMat: THREE.MeshStandardMaterial,
+  reg: DisposableRegistry,
+): {
+  gantryGroup: THREE.Group;
+  scanFanMat: THREE.MeshBasicMaterial;
+  scanBar: THREE.Mesh;
+  beaconMat: THREE.MeshStandardMaterial;
+} {
+  const gantryGroup = new THREE.Group();
+  gantryGroup.name = 'tvt-under-deck-gantry';
+  rootGroup.add(gantryGroup);
+
+  const gantryAmberMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: new THREE.Color('#78350f'),
+      emissiveIntensity: 0.24,
+      roughness: 0.34,
+      metalness: 0.42,
+    }),
+  );
+  const darkTrussMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.48,
+      metalness: 0.68,
+    }),
+  );
+  const beaconMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: new THREE.Color('#f59e0b'),
+      emissiveIntensity: 2.8,
+      roughness: 0.18,
+    }),
+  );
+  const soffitLedMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#cffafe',
+      emissive: new THREE.Color('#22d3ee'),
+      emissiveIntensity: 2.4,
+      roughness: 0.14,
+    }),
+  );
+  const scanFanMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: '#10b981',
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+
+  const spanZ = deckWidth + 2.1; // Hooks cleanly outside both aerodynamic box-girder edges
+  const halfZ = spanZ * 0.5;
+
+  // Main Underslung Transverse Maintenance Platform Deck
+  const deckBase = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.4, 0.34, spanZ)), darkTrussMat);
+  deckBase.position.set(0, -1.25, 0);
+  deckBase.castShadow = true;
+
+  const sideTrussF = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.18, 0.82, spanZ)), gantryAmberMat);
+  sideTrussF.position.set(1.62, -0.84, 0);
+  const sideTrussB = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.18, 0.82, spanZ)), gantryAmberMat);
+  sideTrussB.position.set(-1.62, -0.84, 0);
+
+  // Central Autonomous Laser-Profilometer & Deflection-Telemetry Instrumentation Pod
+  const pod = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.15, 0.88, 2.45)), darkTrussMat);
+  pod.position.set(0, -0.78, 0);
+  const podTrim = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.22, 0.18, 2.52)), gantryAmberMat);
+  podTrim.position.set(0, -0.42, 0);
+  const ledBar = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.28, 0.12, deckWidth * 0.82)), soffitLedMat);
+  ledBar.position.set(0, -0.32, 0);
+
+  gantryGroup.add(deckBase, sideTrussF, sideTrussB, pod, podTrim, ledBar);
+
+  // Twin Upturned C-Clamp Bogie Columns & Rail Carriages gripping the outer box-girder soffit
+  const colGeo = reg.track(new THREE.BoxGeometry(1.55, 2.05, 0.42));
+  const hookGeo = reg.track(new THREE.BoxGeometry(1.85, 0.36, 1.05));
+  const beaconGeo = reg.track(new THREE.SphereGeometry(0.2, 8, 8));
+  for (const zSign of [-1, 1]) {
+    const col = new THREE.Mesh(colGeo, gantryAmberMat);
+    col.position.set(0, -0.32, zSign * (halfZ - 0.15));
+    col.castShadow = true;
+
+    const hook = new THREE.Mesh(hookGeo, titaniumMat);
+    hook.position.set(0, 0.56, zSign * (halfZ - 0.52));
+
+    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+    beacon.position.set(0, 0.86, zSign * (halfZ - 0.12));
+
+    gantryGroup.add(col, hook, beacon);
+  }
+
+  // Translucent Upward Emerald-Cyan Laser Deflection-Scan Curtains probing box-girder soffit
+  const curtainGeo = reg.track(new THREE.PlaneGeometry(3.2, 1.35));
+  const curtainA = new THREE.Mesh(curtainGeo, scanFanMat);
+  curtainA.position.set(0, 0.12, 1.25);
+  curtainA.rotation.x = 0.24;
+  const curtainB = new THREE.Mesh(curtainGeo, scanFanMat);
+  curtainB.position.set(0, 0.12, -1.25);
+  curtainB.rotation.x = -0.24;
+
+  const scanBar = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(0.24, 0.14, deckWidth * 0.92)),
+    reg.track(
+      new THREE.MeshBasicMaterial({
+        color: '#34d399',
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    ),
+  );
+  scanBar.position.set(0, 0.36, 0);
+
+  gantryGroup.add(curtainA, curtainB, scanBar);
+
+  return { gantryGroup, scanFanMat, scanBar, beaconMat };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Secondary Non-Human Actors: Freight Train, Heavy Convoy, Drone, Electric Ferry
+// ---------------------------------------------------------------------------
 
 function buildArticulatedFreightTrain(
   rootGroup: THREE.Group,
@@ -772,7 +814,6 @@ function buildArticulatedFreightTrain(
   const locoRoof = new THREE.Mesh(reg.track(new THREE.BoxGeometry(4.5, 0.2, 0.96)), roofSilverMat);
   locoRoof.position.set(-0.15, 1.6, 0);
 
-  // Aerodynamic Sloped Nose Cone (+X forward!)
   const noseWedge = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.42, 0.62, 1.12, 6)), locoRedMat);
   noseWedge.rotation.z = -Math.PI / 2;
   noseWedge.scale.set(1.0, 1.0, 1.15);
@@ -782,7 +823,6 @@ function buildArticulatedFreightTrain(
   const sideWinStrip = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.6, 0.28, 1.15)), warmWinMat);
   sideWinStrip.position.set(-0.35, 1.2, 0);
 
-  // Twin Blazing Headlights + Subtle Volumetric Light Cones
   const hlGeo = reg.track(new THREE.SphereGeometry(0.11, 8, 8));
   const beamGeo = reg.track(new THREE.ConeGeometry(0.68, 4.6, 10, 1, true));
   beamGeo.rotateZ(Math.PI / 2);
@@ -796,7 +836,6 @@ function buildArticulatedFreightTrain(
     locoGroup.add(beam);
   }
 
-  // Sculpted Roof Diamond Pantograph + Electric Catenary Spark
   const pantoBase = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.85, 0.14, 0.62)), titaniumMat);
   pantoBase.position.set(-0.85, 1.74, 0);
   const pantoArmA = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.95, 0.06, 0.08)), titaniumMat);
@@ -826,7 +865,7 @@ function buildArticulatedFreightTrain(
   rootGroup.add(locoGroup);
   trainUnits.push({ group: locoGroup, offsetAlongTrack: 0 });
 
-  // 1..4. Four Articulated Intermodal Freight Cars with Distinct Nordic Container Livery
+  // 1..4. Four Articulated Intermodal Freight Cars
   const cargoColors = ['#0284c7', '#ea580c', '#0d9488', '#eab308'];
   const flatGeo = reg.track(new THREE.BoxGeometry(4.35, 0.24, 1.04));
   const boxGeo = reg.track(new THREE.BoxGeometry(3.95, 1.12, 1.02));
@@ -863,7 +902,7 @@ function buildArticulatedFreightTrain(
     trainUnits.push({ group: carGroup, offsetAlongTrack: -(5.1 + i * 4.75) });
   }
 
-  // 5. Rear Electric Booster / Telemetry Tail Unit with Glowing Red Tail Lights
+  // 5. Rear Electric Booster / Telemetry Tail Unit
   const tailGroup = new THREE.Group();
   const tailChassis = new THREE.Mesh(reg.track(new THREE.BoxGeometry(4.1, 0.3, 1.04)), bogieMat);
   tailChassis.position.y = 0.22;
@@ -911,14 +950,14 @@ function buildHeavyConvoyTrucks(
     }),
   );
 
-  const cabGeo = reg.track(new THREE.BoxGeometry(1.15, 0.92, 0.76));
-  const bedGeo = reg.track(new THREE.BoxGeometry(3.2, 0.26, 0.8));
-  const turbineGeo = reg.track(new THREE.CylinderGeometry(0.36, 0.36, 2.75, 10));
+  const cabGeo = reg.track(new THREE.BoxGeometry(1.18, 0.96, 0.82));
+  const bedGeo = reg.track(new THREE.BoxGeometry(3.4, 0.28, 0.84));
+  const turbineGeo = reg.track(new THREE.CylinderGeometry(0.38, 0.38, 2.9, 10));
   turbineGeo.rotateZ(Math.PI / 2);
   const hlGeo = reg.track(new THREE.BoxGeometry(0.08, 0.14, 0.18));
-  const beaconGeo = reg.track(new THREE.SphereGeometry(0.13, 8, 8));
+  const beaconGeo = reg.track(new THREE.SphereGeometry(0.14, 8, 8));
 
-  const startXs = [-14, -27, -40];
+  const startXs = [-8, -22, -36];
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group();
     const beaconMat = reg.track(
@@ -931,19 +970,19 @@ function buildHeavyConvoyTrucks(
     );
 
     const cab = new THREE.Mesh(cabGeo, cabMat);
-    cab.position.set(1.9, 0.56, 0);
+    cab.position.set(2.0, 0.58, 0);
     cab.castShadow = true;
     const bed = new THREE.Mesh(bedGeo, bedMat);
     bed.position.set(-0.2, 0.28, 0);
     const cargo = new THREE.Mesh(turbineGeo, i % 2 === 0 ? cargoMat : titaniumMat);
-    cargo.position.set(-0.2, 0.74, 0);
+    cargo.position.set(-0.2, 0.76, 0);
     cargo.castShadow = true;
     const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-    beacon.position.set(1.95, 1.12, 0);
+    beacon.position.set(2.02, 1.18, 0);
     const hlL = new THREE.Mesh(hlGeo, hlMat);
-    hlL.position.set(2.49, 0.38, -0.24);
+    hlL.position.set(2.6, 0.4, -0.25);
     const hlR = new THREE.Mesh(hlGeo, hlMat);
-    hlR.position.set(2.49, 0.38, 0.24);
+    hlR.position.set(2.6, 0.4, 0.25);
 
     g.add(cab, bed, cargo, beacon, hlL, hlR);
     rootGroup.add(g);
@@ -973,7 +1012,7 @@ function buildInspectionDrone(
   lidarSweepBar: THREE.Mesh;
 } {
   const droneGroup = new THREE.Group();
-  droneGroup.scale.setScalar(1.55);
+  droneGroup.scale.setScalar(1.65);
   rootGroup.add(droneGroup);
 
   const carbonMat = reg.track(
@@ -983,7 +1022,7 @@ function buildInspectionDrone(
     new THREE.MeshStandardMaterial({
       color: '#f97316',
       emissive: new THREE.Color('#9a3412'),
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.28,
       roughness: 0.28,
       metalness: 0.22,
     }),
@@ -992,21 +1031,19 @@ function buildInspectionDrone(
     new THREE.MeshBasicMaterial({
       color: '#bae6fd',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
-  const strobeMat = reg.track(
-    new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
-  );
+  const strobeMat = reg.track(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
   const portRedMat = reg.track(new THREE.MeshBasicMaterial({ color: '#ef4444' }));
   const stbdGreenMat = reg.track(new THREE.MeshBasicMaterial({ color: '#10b981' }));
   const lidarFanMat = reg.track(
     new THREE.MeshBasicMaterial({
       color: '#22d3ee',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.34,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -1073,7 +1110,7 @@ function buildInspectionDrone(
     droneGroup.add(skid);
   }
 
-  // Underslung Gimbaled Optical + LiDAR Scanner Turret + Translucent Volumetric Cyan Fan
+  // Underslung Gimbaled Optical + Wind/LiDAR Scanner Turret + Volumetric Cyan Fan
   const gimbalGroup = new THREE.Group();
   gimbalGroup.position.set(0, -0.32, 0);
   droneGroup.add(gimbalGroup);
@@ -1084,62 +1121,78 @@ function buildInspectionDrone(
   lens.position.z = 0.2;
   gimbalGroup.add(turret, lens);
 
-  const lidarFanMesh = new THREE.Mesh(reg.track(createLidarFanGeometry(10.5, 4.4)), lidarFanMat);
+  const lidarFanMesh = new THREE.Mesh(reg.track(createLidarFanGeometry(11.0, 4.6)), lidarFanMat);
   lidarFanMesh.position.z = 0.22;
   gimbalGroup.add(lidarFanMesh);
 
   const lidarSweepBar = new THREE.Mesh(
-    reg.track(new THREE.BoxGeometry(6.8, 0.14, 0.14)),
+    reg.track(new THREE.BoxGeometry(7.2, 0.15, 0.15)),
     reg.track(
       new THREE.MeshBasicMaterial({
         color: '#67e8f9',
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.82,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     ),
   );
-  lidarSweepBar.position.set(0, 0, 9.6);
+  lidarSweepBar.position.set(0, 0, 10.0);
   gimbalGroup.add(lidarSweepBar);
 
   return { droneGroup, rotors, strobeMat, gimbalGroup, lidarFanMesh, lidarFanMat, lidarSweepBar };
 }
 
-function buildNordicSurveyVessel(
+// ---------------------------------------------------------------------------
+// 5. Sleek Double-Ended Nordic Fjord Zero-Emission Electric Catamaran Ferry
+// ---------------------------------------------------------------------------
+
+function buildNordicElectricFerry(
   rootGroup: THREE.Group,
   titaniumMat: THREE.MeshStandardMaterial,
   reg: DisposableRegistry,
 ): {
-  vesselGroup: THREE.Group;
+  ferryGroup: THREE.Group;
   radarBar: THREE.Object3D;
   beaconMat: THREE.MeshStandardMaterial;
 } {
-  const vesselGroup = new THREE.Group();
-  rootGroup.add(vesselGroup);
+  const ferryGroup = new THREE.Group();
+  ferryGroup.name = 'tvt-nordic-electric-ferry';
+  rootGroup.add(ferryGroup);
 
   const whiteHullMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.34, metalness: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3, metalness: 0.18 }),
   );
-  const navyBootMat = reg.track(
-    new THREE.MeshStandardMaterial({ color: '#122c4f', roughness: 0.42, metalness: 0.35 }),
+  const fjordTealMat = reg.track(
+    new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.34, metalness: 0.32 }),
   );
-  const orangeMat = reg.track(
+  const darkNavyMat = reg.track(
+    new THREE.MeshStandardMaterial({ color: '#0f294a', roughness: 0.42, metalness: 0.45 }),
+  );
+  const deckGrayMat = reg.track(
+    new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.68, metalness: 0.32 }),
+  );
+  const rampAmberMat = reg.track(
+    new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.38, metalness: 0.28 }),
+  );
+  const electricGlowMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: '#ea580c',
-      emissive: new THREE.Color('#7c2d12'),
-      emissiveIntensity: 0.15,
-      roughness: 0.36,
-      metalness: 0.2,
-    }),
-  );
-  const cabinGlowMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: '#fde68a',
-      emissive: new THREE.Color('#f59e0b'),
-      emissiveIntensity: 1.85,
+      color: '#34d399',
+      emissive: new THREE.Color('#10b981'),
+      emissiveIntensity: 2.1,
       roughness: 0.18,
     }),
+  );
+  const loungeGlowMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: '#fef3c7',
+      emissive: new THREE.Color('#fbbf24'),
+      emissiveIntensity: 1.9,
+      roughness: 0.16,
+    }),
+  );
+  const solarMat = reg.track(
+    new THREE.MeshStandardMaterial({ color: '#0c2340', roughness: 0.18, metalness: 0.85 }),
   );
   const beaconMat = reg.track(
     new THREE.MeshStandardMaterial({
@@ -1153,142 +1206,198 @@ function buildNordicSurveyVessel(
     new THREE.MeshBasicMaterial({
       color: '#e0f2fe',
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.62,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
 
-  // Sculpted Flared Survey Hull (+Z forward)
-  const hullShape = new THREE.Shape();
-  hullShape.moveTo(0, 5.6);
-  hullShape.quadraticCurveTo(1.85, 2.8, 1.92, -0.6);
-  hullShape.lineTo(1.68, -4.8);
-  hullShape.lineTo(-1.68, -4.8);
-  hullShape.lineTo(-1.92, -0.6);
-  hullShape.quadraticCurveTo(-1.85, 2.8, 0, 5.6);
+  // Twin Sculpted Catamaran Demihulls (+Z forward, symmetric double-ended Nordic ferry)
+  const demiShape = new THREE.Shape();
+  demiShape.moveTo(0, 8.4);
+  demiShape.quadraticCurveTo(0.95, 5.4, 0.92, 0);
+  demiShape.quadraticCurveTo(0.95, -5.4, 0, -8.4);
+  demiShape.quadraticCurveTo(-0.95, -5.4, -0.92, 0);
+  demiShape.quadraticCurveTo(-0.95, 5.4, 0, 8.4);
 
-  const hullGeo = reg.track(
-    new THREE.ExtrudeGeometry(hullShape, {
-      depth: 1.35,
+  const demiGeo = reg.track(
+    new THREE.ExtrudeGeometry(demiShape, {
+      depth: 1.55,
       bevelEnabled: true,
       bevelSegments: 1,
-      bevelSize: 0.1,
-      bevelThickness: 0.1,
+      bevelSize: 0.08,
+      bevelThickness: 0.08,
     }),
   );
-  hullGeo.rotateX(-Math.PI / 2);
-  const hullMesh = new THREE.Mesh(hullGeo, whiteHullMat);
-  hullMesh.position.y = -0.25;
-  hullMesh.castShadow = true;
-  vesselGroup.add(hullMesh);
+  demiGeo.rotateX(-Math.PI / 2);
 
-  const bootMesh = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.62, 0.36, 7.6)), navyBootMat);
-  bootMesh.position.set(0, 0.16, -0.55);
-  const stripeMesh = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.88, 0.34, 6.2)), orangeMat);
-  stripeMesh.position.set(0, 0.84, -0.25);
-
-  // Illuminated Nordic Survey Wheelhouse
-  const cabin = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.55, 1.48, 3.6)), whiteHullMat);
-  cabin.position.set(0, 1.82, 0.35);
-  cabin.castShadow = true;
-  const cabinWindows = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.64, 0.48, 2.75)), cabinGlowMat);
-  cabinWindows.position.set(0, 2.02, 0.62);
-  const cabinRoof = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.75, 0.16, 3.85)), orangeMat);
-  cabinRoof.position.set(0, 2.62, 0.35);
-
-  // Aft Hydrographic Survey A-Frame Gantry + Towed Sonar Buoy
   for (const xSign of [-1, 1]) {
-    const leg = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.16, 2.1, 0.18)), titaniumMat);
-    leg.position.set(xSign * 1.15, 1.95, -3.95);
-    leg.rotation.x = -0.22;
-    vesselGroup.add(leg);
+    const hull = new THREE.Mesh(demiGeo, fjordTealMat);
+    hull.position.set(xSign * 1.95, -0.35, 0);
+    hull.castShadow = true;
+    ferryGroup.add(hull);
+
+    const boot = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.88, 0.34, 11.4)), darkNavyMat);
+    boot.position.set(xSign * 1.95, 0.12, 0);
+    ferryGroup.add(boot);
   }
-  const gantryTop = new THREE.Mesh(reg.track(new THREE.BoxGeometry(2.45, 0.18, 0.22)), titaniumMat);
-  gantryTop.position.set(0, 2.95, -4.18);
-  const sonarPod = new THREE.Mesh(reg.track(new THREE.CapsuleGeometry(0.28, 0.72, 6, 8)), orangeMat);
-  sonarPod.rotation.x = Math.PI / 2;
-  sonarPod.position.set(0, 1.48, -3.45);
 
-  // Mast, Spinning Radar Bar & Glowing Cyan Hydrographic Survey Strobe
-  const mast = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.08, 0.12, 1.65, 8)), whiteHullMat);
-  mast.position.set(0, 3.42, 0.1);
-  const radarBar = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.55, 0.12, 0.18)), titaniumMat);
-  radarBar.position.set(0, 3.92, 0.1);
-  const beacon = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.2, 8, 8)), beaconMat);
-  beacon.position.set(0, 4.35, 0.1);
+  // Bridging Main Vehicle Car-Deck + Fore/Aft Amber Folding Boarding Ramps
+  const bridgeDeck = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.85, 0.56, 14.6)), whiteHullMat);
+  bridgeDeck.position.set(0, 1.38, 0);
+  bridgeDeck.castShadow = true;
 
-  // Crisp Twin-V Translucent White Foam Wake Trailing Astern
+  const carDeckSurface = new THREE.Mesh(reg.track(new THREE.BoxGeometry(4.8, 0.12, 13.8)), deckGrayMat);
+  carDeckSurface.position.set(0, 1.7, 0);
+
+  // Electric Zero-Emission Emerald Accent Stripes on Port & Starboard Hull Coamings
+  for (const xSign of [-1, 1]) {
+    const coaming = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.18, 0.65, 13.4)), whiteHullMat);
+    coaming.position.set(xSign * 2.86, 1.95, 0);
+    const eStripe = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.22, 0.2, 11.6)), electricGlowMat);
+    eStripe.position.set(xSign * 2.88, 1.44, 0);
+    ferryGroup.add(coaming, eStripe);
+  }
+
+  // Fore & Aft Sloped Marine Boarding Ramps
+  const rampGeo = reg.track(new THREE.BoxGeometry(3.2, 0.16, 1.4));
+  const foreRamp = new THREE.Mesh(rampGeo, rampAmberMat);
+  foreRamp.position.set(0, 2.02, 7.25);
+  foreRamp.rotation.x = 0.58;
+  const aftRamp = new THREE.Mesh(rampGeo, rampAmberMat);
+  aftRamp.position.set(0, 2.02, -7.25);
+  aftRamp.rotation.x = -0.58;
+
+  // Sleek Panoramic Upper Passenger Lounge Superstructure
+  const loungeBody = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.1, 1.65, 9.2)), whiteHullMat);
+  loungeBody.position.set(0, 2.85, 0);
+  loungeBody.castShadow = true;
+
+  const loungeWindows = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.2, 0.66, 7.6)), loungeGlowMat);
+  loungeWindows.position.set(0, 2.98, 0);
+
+  const loungeRoof = new THREE.Mesh(reg.track(new THREE.BoxGeometry(5.35, 0.18, 9.8)), fjordTealMat);
+  loungeRoof.position.set(0, 3.74, 0);
+
+  // Rooftop Solar & High-Voltage Battery Cooling Pods
+  for (const zOff of [-2.9, 2.9]) {
+    const solarPanel = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.8, 0.14, 2.3)), solarMat);
+    solarPanel.position.set(0, 3.9, zOff);
+    ferryGroup.add(solarPanel);
+  }
+
+  // Elevated Central Panoramic Navigation Bridge Wheelhouse
+  const wheelhouse = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.4, 1.12, 2.6)), whiteHullMat);
+  wheelhouse.position.set(0, 4.38, 0);
+  wheelhouse.castShadow = true;
+  const bridgeGlass = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.48, 0.44, 2.68)), loungeGlowMat);
+  bridgeGlass.position.set(0, 4.5, 0);
+  const bridgeRoof = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.85, 0.16, 2.9)), whiteHullMat);
+  bridgeRoof.position.set(0, 5.0, 0);
+
+  // Mast, Spinning X-Band Radar Bar & Cyan Zero-Emission Navigation Strobe
+  const mast = new THREE.Mesh(reg.track(new THREE.CylinderGeometry(0.09, 0.13, 1.85, 8)), titaniumMat);
+  mast.position.set(0, 5.95, 0);
+  const radarBar = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.75, 0.12, 0.2)), titaniumMat);
+  radarBar.position.set(0, 6.42, 0);
+  const beacon = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.24, 10, 8)), beaconMat);
+  beacon.position.set(0, 6.95, 0);
+
+  // Crisp Twin-V Translucent White Catamaran Foam Wake Trailing Astern (-Z)
   const wakeVGeo = reg.track(new THREE.BufferGeometry());
   wakeVGeo.setAttribute(
     'position',
     new THREE.BufferAttribute(
       new Float32Array([
-        0, 0.14, 3.2,
-        -4.2, 0.14, -14.5,
-        -2.4, 0.14, -14.5,
-        0, 0.14, 3.2,
-        2.4, 0.14, -14.5,
-        4.2, 0.14, -14.5,
+        -1.95, 0.15, 5.0,
+        -6.6, 0.15, -20.5,
+        -3.9, 0.15, -20.5,
+        1.95, 0.15, 5.0,
+        3.9, 0.15, -20.5,
+        6.6, 0.15, -20.5,
+        -1.2, 0.14, -7.2,
+        1.2, 0.14, -7.2,
+        0, 0.14, -22.0,
       ]),
       3,
     ),
   );
   const wakeMesh = new THREE.Mesh(wakeVGeo, wakeFoamMat);
 
-  vesselGroup.add(bootMesh, stripeMesh, cabin, cabinWindows, cabinRoof, gantryTop, sonarPod, mast, radarBar, beacon, wakeMesh);
+  ferryGroup.add(
+    bridgeDeck,
+    carDeckSurface,
+    foreRamp,
+    aftRamp,
+    loungeBody,
+    loungeWindows,
+    loungeRoof,
+    wheelhouse,
+    bridgeGlass,
+    bridgeRoof,
+    mast,
+    radarBar,
+    beacon,
+    wakeMesh,
+  );
 
-  return { vesselGroup, radarBar, beaconMat };
+  return { ferryGroup, radarBar, beaconMat };
 }
 
+// ---------------------------------------------------------------------------
+// 6. Master Living World Builder (Zero Humans, 100% Authentic Bridge Robotics)
+// ---------------------------------------------------------------------------
+
 export function buildLivingBridgeActors(cfg: LivingBridgeActorsConfig): LivingBridgeActorsHandle {
-  const { scene, halfSpan, worldSpan, deckY, deckDepth, pylonTopY, concreteMat, titaniumMat, reg } = cfg;
+  const { scene, halfSpan, worldSpan, deckY, deckDepth, deckWidth, pylonTopY, titaniumMat, reg } = cfg;
   const rootGroup = new THREE.Group();
   rootGroup.name = 'tvt-living-bridge-actors';
   scene.add(rootGroup);
 
-  // 1. Cliffside Survey Outpost + 3D Structural Engineer + Tripod Laser Theodolite
-  const station = buildSurveyPlatformAndTheodolite(rootGroup, concreteMat, titaniumMat, reg);
+  const cableYTop = pylonTopY - 0.9;
+  const cableYLow = deckY + 4.3;
+  const cableZTop = 1.24;
+  const cableZLow = deckWidth * 0.475;
 
-  // Precision Emerald Laser Beam (core + soft outer sheath) & Pylon Prism Reticle
-  const unitBeamGeo = reg.track(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8));
-  const unitGlowGeo = reg.track(new THREE.CylinderGeometry(0.22, 0.22, 1.0, 8));
-  const laserCoreMat = reg.track(
-    new THREE.MeshBasicMaterial({
-      color: '#6ee7b7',
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
+  // 1. Twin Main Parabolic Suspension Cables + Backstays + Saddles + Vertical Hanger Ropes
+  const { hangerRopeInst, hangerStationsU } = buildMainParabolicSuspensionCables(
+    rootGroup,
+    halfSpan,
+    deckY,
+    deckWidth,
+    cableYTop,
+    cableYLow,
+    cableZTop,
+    cableZLow,
+    titaniumMat,
+    reg,
   );
-  const laserGlowMat = reg.track(
-    new THREE.MeshBasicMaterial({
-      color: '#10b981',
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  const laserCoreMesh = new THREE.Mesh(unitBeamGeo, laserCoreMat);
-  const laserGlowMesh = new THREE.Mesh(unitGlowGeo, laserGlowMat);
-  rootGroup.add(laserCoreMesh, laserGlowMesh);
 
-  const laserReticleGroup = new THREE.Group();
-  const retRing = new THREE.Mesh(
-    reg.track(new THREE.TorusGeometry(0.88, 0.08, 8, 24)),
-    laserCoreMat,
+  // 2. Primary Non-Human Actor A: Articulated Main-Cable Climbing Inspection Robot
+  const bot = buildCableClimbingRobot(rootGroup, titaniumMat, reg);
+  const initialBotU = 0.24;
+  const initialBotPos = evalMainParabolicCablePoint(
+    initialBotU,
+    1,
+    halfSpan,
+    cableYTop,
+    cableYLow,
+    cableZTop,
+    cableZLow,
+    new THREE.Vector3(),
   );
-  const retDot = new THREE.Mesh(reg.track(new THREE.SphereGeometry(0.32, 10, 8)), laserCoreMat);
-  laserReticleGroup.add(retRing, retDot);
-  rootGroup.add(laserReticleGroup);
+  bot.cableBotGroup.position.copy(initialBotPos);
 
-  // 2. Articulated High-Speed Electric Freight Train + Heavy Freight Truck Convoy
+  // 3. Primary Non-Human Actor B: Under-Deck Traveling Structural-Maintenance Gantry
+  const gantry = buildUnderDeckMaintenanceGantry(rootGroup, deckWidth, titaniumMat, reg);
+  const initialGantryX = 14.0;
+  gantry.gantryGroup.position.set(initialGantryX, deckY - deckDepth * 0.5 - 0.05, 0);
+
+  // 4. Articulated High-Speed Electric Freight Train + Heavy Freight Truck Convoy
   const { trainUnits, pantographSparkMat } = buildArticulatedFreightTrain(rootGroup, titaniumMat, reg);
   const heavyTrucks = buildHeavyConvoyTrucks(rootGroup, titaniumMat, reg);
 
-  // Live Under-Deck / Deck-Hugging Load-Wave Structural Pulse Indicators
+  // Live Deck-Hugging Load-Wave Structural Pulse Indicators
   const loadWaveGroup = new THREE.Group();
   const loadWaveRingMat = reg.track(
     new THREE.MeshBasicMaterial({
@@ -1328,16 +1437,16 @@ export function buildLivingBridgeActors(cfg: LivingBridgeActorsConfig): LivingBr
   loadWaveGroup.add(stressBelt);
   rootGroup.add(loadWaveGroup);
 
-  // 3. Autonomous Quad-Rotor Inspection Drone + Cyan Volumetric LiDAR Fan
+  // 5. Autonomous Wind/LiDAR Bridge-Inspection Drone hovering beside North Pylon
   const drone = buildInspectionDrone(rootGroup, titaniumMat, reg);
-  const initialDronePos = new THREE.Vector3(-22, 33, 12);
+  const initialDronePos = new THREE.Vector3(-32, 36.5, 11.5);
   drone.droneGroup.position.copy(initialDronePos);
 
-  // 4. Nordic Fjord Hydrographic Survey Vessel
-  const vessel = buildNordicSurveyVessel(rootGroup, titaniumMat, reg);
-  vessel.vesselGroup.position.set(-28, 0.05, 11);
+  // 6. Nordic Fjord Zero-Emission Electric Ferry gliding under the main span
+  const ferry = buildNordicElectricFerry(rootGroup, titaniumMat, reg);
+  ferry.ferryGroup.position.set(16.0, 0.06, 9.0);
 
-  // 5. Storm Gust Crosswind Streamline Streaks & Midspan TMD Active Stabilization Halo
+  // 7. Storm Gust Crosswind Streamline Streaks & Midspan TMD Active Stabilization Halo
   const gustStreakMat = reg.track(
     new THREE.MeshBasicMaterial({
       color: '#bae6fd',
@@ -1381,17 +1490,26 @@ export function buildLivingBridgeActors(cfg: LivingBridgeActorsConfig): LivingBr
   tmdHaloRing.position.set(0, deckY, 0);
   rootGroup.add(tmdHaloRing);
 
-  const engineerWorldPos: [number, number, number] = [
-    SURVEY_PLATFORM_POS[0] + 0.65,
-    SURVEY_PLATFORM_POS[1] + 2.2,
-    SURVEY_PLATFORM_POS[2] + 0.15,
-  ];
-
   return {
     rootGroup,
-    engineerWorldPos,
+    cableBotGroup: bot.cableBotGroup,
+    cableBotRollers: bot.rollers,
+    cableBotSensorArm: bot.sensorArm,
+    cableBotStrobeAmberMat: bot.strobeAmberMat,
+    cableBotStrobeCyanMat: bot.strobeCyanMat,
+    ultrasonicRings: bot.ultrasonicRings,
+    ultrasonicRingMat: bot.ultrasonicRingMat,
+    ultrasonicConeMat: bot.ultrasonicConeMat,
+    hangerScanCollar: bot.hangerScanCollar,
+    hangerScanCollarMat: bot.hangerScanCollarMat,
+    hangerRopeInst,
+    hangerStationsU,
+    underDeckGantryGroup: gantry.gantryGroup,
+    gantryScanFanMat: gantry.scanFanMat,
+    gantryScanBar: gantry.scanBar,
+    gantryBeaconMat: gantry.beaconMat,
     droneGroup: drone.droneGroup,
-    surveyVesselGroup: vessel.vesselGroup,
+    electricFerryGroup: ferry.ferryGroup,
     trainUnits,
     heavyTrucks,
     loadWaveGroup,
@@ -1399,58 +1517,58 @@ export function buildLivingBridgeActors(cfg: LivingBridgeActorsConfig): LivingBr
     loadWaveRingMat,
     loadWaveArcMat,
     pantographSparkMat,
-    engineerBodyGroup: station.engineerBodyGroup,
-    engineerHeadGroup: station.engineerHeadGroup,
-    engineerLeftArm: station.engineerLeftArm,
-    engineerRightArm: station.engineerRightArm,
-    tabletScreenMat: station.tabletScreenMat,
-    theodoliteHeadGroup: station.theodoliteHeadGroup,
-    laserCoreMesh,
-    laserGlowMesh,
-    laserCoreMat,
-    laserGlowMat,
-    laserReticleGroup,
     droneRotors: drone.rotors,
     droneStrobeMat: drone.strobeMat,
     droneGimbalGroup: drone.gimbalGroup,
     lidarFanMesh: drone.lidarFanMesh,
     lidarFanMat: drone.lidarFanMat,
     lidarSweepBar: drone.lidarSweepBar,
-    surveyRadarBar: vessel.radarBar,
-    surveyBeaconMat: vessel.beaconMat,
+    ferryRadarBar: ferry.radarBar,
+    ferryBeaconMat: ferry.beaconMat,
     gustStreaks,
     gustStreakMat,
     tmdHaloRing,
     tmdHaloMat,
-    trainLeadX: -4.0,
+    trainLeadX: -2.0,
+    cableBotU: initialBotU,
+    gantryX: initialGantryX,
     lastPhase: 'ambient',
+    cableBotPos: initialBotPos,
     dronePos: initialDronePos,
-    droneTargetPos: new THREE.Vector3(-22, 33, 12),
-    droneLookTarget: new THREE.Vector3(-46, 38, 0),
-    laserOriginWorld: station.laserOriginWorld,
-    laserTargetWorld: new THREE.Vector3(-halfSpan, 27.0, 4.1),
+    droneTargetPos: new THREE.Vector3(-32, 36.5, 11.5),
+    droneLookTarget: new THREE.Vector3(-46, 36, 0),
     scratchA: new THREE.Vector3(),
     scratchB: new THREE.Vector3(),
     scratchC: new THREE.Vector3(),
+    scratchD: new THREE.Vector3(),
+    scratchE: new THREE.Vector3(),
+    scratchMat4: new THREE.Matrix4(),
     scratchQuat: new THREE.Quaternion(),
     scratchEuler: new THREE.Euler(0, 0, 0, 'XYZ'),
     halfSpan,
     worldSpan,
     deckY,
     deckDepth,
+    deckWidth,
     pylonTopY,
+    cableYTop,
+    cableYLow,
+    cableZTop,
+    cableZLow,
     telemetryOut: {
-      trainCenterX: -14.0,
-      trainSpanU: 0.35,
-      loadWaveIntensity: 0.28,
+      trainCenterX: -12.0,
+      trainSpanU: 0.37,
+      loadWaveIntensity: 0.3,
       droneWorldPos: [initialDronePos.x, initialDronePos.y, initialDronePos.z],
-      engineerWorldPos: [engineerWorldPos[0], engineerWorldPos[1], engineerWorldPos[2]],
+      cableBotWorldPos: [initialBotPos.x, initialBotPos.y, initialBotPos.z],
+      gantryWorldPos: [initialGantryX, deckY - deckDepth * 0.5, 0],
+      ferryWorldPos: [16.0, 0.06, 9.0],
     },
   };
 }
 
 /**
- * Zero-allocation per-frame choreography updater for all Living World bridge actors.
+ * Zero-allocation per-frame choreography updater for all non-human Living World bridge actors.
  */
 export function updateLivingBridgeActors(
   handle: LivingBridgeActorsHandle,
@@ -1460,24 +1578,189 @@ export function updateLivingBridgeActors(
   const { animSec, phase, phaseElapsedSec, motionPaused, cutawayEnabled, cutawayCenterX, sampleDeck } = input;
   const choreo = evaluateBridgeChoreography(phase, animSec, phaseElapsedSec);
 
-  // Instant scenic staging cue when switching phases so action & laser lock are immediately sharp!
+  // Instant scenic staging cues on phase switch so action reads cleanly immediately
   const phaseChanged = phase !== handle.lastPhase;
   if (phaseChanged) {
     handle.lastPhase = phase;
     if (phase === 'heavy-convoy') {
       handle.trainLeadX = 11.5;
+      handle.gantryX = 0.0;
       for (let i = 0; i < handle.heavyTrucks.length; i++) {
-        handle.heavyTrucks[i].x = 4.5 - i * 8.5;
+        handle.heavyTrucks[i].x = 6.5 - i * 8.5;
       }
     } else if (phase === 'drone-scan') {
-      handle.dronePos.set(-34, 42, 11);
+      handle.dronePos.set(-34.5, 42.5, 11.5);
     }
   }
 
   const moveStep = motionPaused ? 0 : dt;
 
   // -------------------------------------------------------------------------
-  // 1. Articulated High-Speed Nordic Electric Freight Train + Load-Wave Pulse
+  // 1. Dynamic Vertical Suspender Hanger Ropes (follow deck sag + hide in cutaway!)
+  // -------------------------------------------------------------------------
+  const anchorZ = handle.deckWidth * 0.475;
+  let hCursor = 0;
+  for (const zSign of [-1, 1] as const) {
+    for (let i = 0; i < handle.hangerStationsU.length; i++) {
+      const u = handle.hangerStationsU[i];
+      evalMainParabolicCablePoint(
+        u,
+        zSign,
+        handle.halfSpan,
+        handle.cableYTop,
+        handle.cableYLow,
+        handle.cableZTop,
+        handle.cableZLow,
+        handle.scratchA,
+      );
+      const hiddenByCut = cutawayEnabled && zSign > 0 && Math.abs(handle.scratchA.x - cutawayCenterX) < 9.5;
+      if (hiddenByCut) {
+        handle.scratchMat4.makeScale(0, 0, 0);
+        handle.hangerRopeInst.setMatrixAt(hCursor++, handle.scratchMat4);
+      } else {
+        const disp = sampleDeck(u, animSec);
+        const twistLift = Math.sin(disp.twistRad) * (zSign * anchorZ);
+        handle.scratchB.set(handle.scratchA.x, handle.deckY + 0.25 - disp.yDrop + twistLift, zSign * anchorZ);
+        handle.scratchC.subVectors(handle.scratchA, handle.scratchB);
+        const len = handle.scratchC.length();
+        handle.scratchD.copy(handle.scratchB).addScaledVector(handle.scratchC, 0.5);
+        if (len > 1e-4) {
+          handle.scratchC.multiplyScalar(1 / len);
+          handle.scratchQuat.setFromUnitVectors(UP_AXIS, handle.scratchC);
+        } else {
+          handle.scratchQuat.identity();
+        }
+        handle.scratchMat4.compose(
+          handle.scratchD,
+          handle.scratchQuat,
+          handle.scratchE.set(1, Math.max(0.05, len), 1),
+        );
+        handle.hangerRopeInst.setMatrixAt(hCursor++, handle.scratchMat4);
+      }
+    }
+  }
+  handle.hangerRopeInst.instanceMatrix.needsUpdate = true;
+
+  // -------------------------------------------------------------------------
+  // 2. Primary Non-Human Actor A: Articulated Main-Cable Climbing Inspection Robot
+  // -------------------------------------------------------------------------
+  let targetBotU = 0.24 + Math.sin(animSec * 0.22 * choreo.cableBotSpeedScale) * 0.11;
+  if (choreo.cableBotMode === 'midspan-load-track') {
+    targetBotU = 0.44 + Math.sin(animSec * 0.32) * 0.08;
+  } else if (choreo.cableBotMode === 'storm-clamp-monitor') {
+    targetBotU = 0.25 + Math.sin(animSec * 0.65) * 0.02;
+  } else if (choreo.cableBotMode === 'pylon-crown-sync') {
+    targetBotU = 0.14 + Math.sin(animSec * 0.36) * 0.06;
+  }
+
+  const prevBotU = handle.cableBotU;
+  handle.cableBotU = dt === 0 ? targetBotU : dampValue(handle.cableBotU, targetBotU, 2.4, dt);
+  const botVelocity = dt > 1e-4 ? (handle.cableBotU - prevBotU) / dt : 0;
+
+  // Exact analytical position & orthonormal tangent basis on front (+Z) main parabolic cable
+  evalMainParabolicCablePoint(
+    handle.cableBotU,
+    1,
+    handle.halfSpan,
+    handle.cableYTop,
+    handle.cableYLow,
+    handle.cableZTop,
+    handle.cableZLow,
+    handle.cableBotPos,
+  );
+  // Subtle storm-induced cable oscillation coupling
+  if (choreo.windGustIntensity > 0.35) {
+    handle.cableBotPos.y += Math.sin(animSec * 6.5) * 0.12 * choreo.windGustIntensity;
+  }
+  handle.cableBotGroup.position.copy(handle.cableBotPos);
+
+  // ex = unit tangent (+X), ey = normalize(Z_WORLD x ex) (always +Y upward!), ez = normalize(ex x ey)
+  evalMainParabolicCableTangent(
+    handle.cableBotU,
+    1,
+    handle.halfSpan,
+    handle.cableYTop,
+    handle.cableYLow,
+    handle.cableZTop,
+    handle.cableZLow,
+    handle.scratchA,
+  );
+  handle.scratchB.crossVectors(Z_WORLD_AXIS, handle.scratchA).normalize();
+  handle.scratchC.crossVectors(handle.scratchA, handle.scratchB).normalize();
+  handle.scratchMat4.makeBasis(handle.scratchA, handle.scratchB, handle.scratchC);
+  handle.cableBotGroup.quaternion.setFromRotationMatrix(handle.scratchMat4);
+
+  // Spin 8 motorized cable-gripping roller wheels proportionally to climb speed + subtle idle drive
+  const wheelSpinStep = (Math.abs(botVelocity) * 42.0 + 3.2 * choreo.cableBotSpeedScale) * moveStep;
+  for (let i = 0; i < handle.cableBotRollers.length; i++) {
+    handle.cableBotRollers[i].rotation.z += (i % 2 === 0 ? -1 : 1) * wheelSpinStep;
+  }
+
+  // Articulate ventral NDT ultrasonic sensor arm vertically downward (counter-pitched to cable slope!)
+  const cablePitchRad = Math.atan2(handle.scratchA.y, Math.max(0.01, handle.scratchA.x));
+  handle.cableBotSensorArm.rotation.z = -cablePitchRad + Math.sin(animSec * 1.9) * 0.14;
+  handle.cableBotSensorArm.rotation.x = Math.cos(animSec * 1.4) * 0.12;
+
+  // Pulse amber hazard strobe + cyan ultrasonic NDT telemetry strobe
+  const amberFlash = 0.5 + 0.5 * Math.sin(animSec * (phase === 'storm-gust' ? 14.0 : 6.5));
+  handle.cableBotStrobeAmberMat.emissiveIntensity = 1.4 + amberFlash * 2.8;
+  handle.cableBotStrobeCyanMat.color.set(Math.sin(animSec * 9.5) > 0.2 ? '#a5f3fc' : '#06b6d4');
+
+  // 3 Concentric Pulsing Cyan Ultrasonic Crack-Detection Rings expanding along the parabolic cable
+  handle.ultrasonicRingMat.opacity = 0.36 + choreo.ultrasonicPulseOpacity * 0.54;
+  handle.ultrasonicConeMat.opacity = 0.16 + choreo.ultrasonicPulseOpacity * 0.26;
+  if (phase === 'heavy-convoy') {
+    handle.ultrasonicRingMat.color.set('#38bdf8');
+  } else if (phase === 'storm-gust') {
+    handle.ultrasonicRingMat.color.set('#67e8f9');
+  } else {
+    handle.ultrasonicRingMat.color.set('#22d3ee');
+  }
+  for (let i = 0; i < handle.ultrasonicRings.length; i++) {
+    const ring = handle.ultrasonicRings[i];
+    const wave01 = (animSec * 1.15 + i * 0.333) % 1.0;
+    const xWave = (wave01 - 0.5) * 6.4;
+    const radialScale = 0.72 + wave01 * 1.28;
+    ring.position.set(xWave, 0, 0);
+    ring.scale.set(1, radialScale, radialScale);
+  }
+
+  // Dynamic Vertical Hanger-Rope Ultrasonic Scan Collar zipping down the nearest hanger rope!
+  let nearestStationU = handle.hangerStationsU[0];
+  let bestDist = Infinity;
+  for (let i = 0; i < handle.hangerStationsU.length; i++) {
+    const d = Math.abs(handle.hangerStationsU[i] - handle.cableBotU);
+    if (d < bestDist) {
+      bestDist = d;
+      nearestStationU = handle.hangerStationsU[i];
+    }
+  }
+  evalMainParabolicCablePoint(
+    nearestStationU,
+    1,
+    handle.halfSpan,
+    handle.cableYTop,
+    handle.cableYLow,
+    handle.cableZTop,
+    handle.cableZLow,
+    handle.scratchD,
+  );
+  const hangerHiddenByCut = cutawayEnabled && Math.abs(handle.scratchD.x - cutawayCenterX) < 9.5;
+  handle.hangerScanCollar.visible = !hangerHiddenByCut;
+  if (!hangerHiddenByCut) {
+    const scanDrop01 = (animSec * 0.85) % 1.0;
+    const hangerDeckDisp = sampleDeck(nearestStationU, animSec);
+    const yBottom = handle.deckY + 0.5 - hangerDeckDisp.yDrop;
+    const yScan = handle.scratchD.y + (yBottom - handle.scratchD.y) * scanDrop01;
+    const zScan = handle.scratchD.z + (anchorZ - handle.scratchD.z) * scanDrop01;
+    handle.hangerScanCollar.position.set(handle.scratchD.x, yScan, zScan);
+    const pulseS = 0.85 + 0.45 * Math.sin(scanDrop01 * Math.PI);
+    handle.hangerScanCollar.scale.set(pulseS, 1, pulseS);
+    handle.hangerScanCollarMat.opacity = Math.sin(scanDrop01 * Math.PI) * choreo.ultrasonicPulseOpacity * 0.92;
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. Articulated High-Speed Electric Freight Train + Heavy Convoy + Load Wave
   // -------------------------------------------------------------------------
   handle.trainLeadX += choreo.trainSpeed * moveStep;
   if (handle.trainLeadX > 88.0) {
@@ -1508,7 +1791,7 @@ export function updateLivingBridgeActors(
   const trainSpanU = Math.max(0, Math.min(1, (trainCenterX + handle.halfSpan) / handle.worldSpan));
   const trainOnMainSpan = trainCenterX > -handle.halfSpan + 3 && trainCenterX < handle.halfSpan - 3;
 
-  // Heavy Freight Truck Convoy riding lane -1.35
+  // Heavy Freight Convoy Trucks riding lane -1.35 (driving live deck bend!)
   const convoyProminent = phase === 'heavy-convoy';
   for (let i = 0; i < handle.heavyTrucks.length; i++) {
     const tr = handle.heavyTrucks[i];
@@ -1523,14 +1806,13 @@ export function updateLivingBridgeActors(
       const yDeck = deckTopBase - disp.yDrop + Math.sin(disp.twistRad) * tr.laneZ;
       tr.group.position.set(tr.x, yDeck, tr.laneZ);
       tr.group.rotation.set(disp.twistRad, 0, 0);
-      const scale = convoyProminent ? 1.18 : 0.92;
-      tr.group.scale.setScalar(scale);
+      tr.group.scale.setScalar(convoyProminent ? 1.24 : 1.04);
     }
     const flash = 0.5 + 0.5 * Math.sin(animSec * (convoyProminent ? 12.0 : 5.5) + i * 2.1);
     tr.beaconMat.emissiveIntensity = 1.2 + flash * (convoyProminent ? 3.2 : 1.6);
   }
 
-  // Dynamic Deck Load-Wave Indicator tracking directly beneath the moving train!
+  // Dynamic Deck Load-Wave Indicator tracking directly beneath the moving train/convoy
   const waveVisible = trainOnMainSpan && !cutawayEnabled;
   handle.loadWaveGroup.visible = waveVisible;
   if (waveVisible) {
@@ -1555,130 +1837,72 @@ export function updateLivingBridgeActors(
 
     for (let i = 0; i < handle.loadWaveRings.length; i++) {
       const ring = handle.loadWaveRings[i];
-      const wavePhase = ((animSec * (1.2 + waveStr) + i * 0.33) % 1.0);
+      const wavePhase = (animSec * (1.2 + waveStr) + i * 0.33) % 1.0;
       const s = 0.88 + wavePhase * (0.28 + waveStr * 0.26);
       ring.scale.set(s, s, 1);
     }
   }
 
   // -------------------------------------------------------------------------
-  // 2. Sculpted 3D Structural Engineer & Precision Emerald Laser Theodolite
+  // 4. Primary Non-Human Actor B: Under-Deck Traveling Structural-Maintenance Gantry
   // -------------------------------------------------------------------------
-  // Natural breathing cycle & phase-responsive pose
-  const breath = Math.sin(animSec * 2.15) * 0.025;
-  handle.engineerBodyGroup.position.y = breath;
-
-  let targetHeadYaw = Math.sin(animSec * 0.65) * 0.22;
-  let targetHeadPitch = -0.04 + Math.sin(animSec * 0.9) * 0.05;
-  let targetRightArmX = -0.08 + Math.sin(animSec * 1.9) * 0.08;
-  let targetLeftArmX = -0.04 + Math.sin(animSec * 1.4) * 0.04;
-
-  if (choreo.engineerMode === 'tracking-convoy') {
-    targetHeadYaw = -0.18 + Math.sin(animSec * 1.2) * 0.25;
-    targetHeadPitch = -0.02;
-    targetRightArmX = -0.32 + Math.sin(animSec * 3.4) * 0.14;
-    targetLeftArmX = -0.18;
-    handle.tabletScreenMat.color.set('#f59e0b');
-    handle.tabletScreenMat.emissive.set('#f59e0b');
-  } else if (choreo.engineerMode === 'wind-bracing') {
-    targetHeadYaw = -0.12 + Math.sin(animSec * 2.4) * 0.12;
-    targetHeadPitch = 0.06;
-    targetRightArmX = -0.15;
-    targetLeftArmX = -0.22;
-    handle.tabletScreenMat.color.set('#22d3ee');
-    handle.tabletScreenMat.emissive.set('#06b6d4');
-  } else if (choreo.engineerMode === 'logging-lidar') {
-    targetHeadYaw = 0.06 + Math.sin(animSec * 1.1) * 0.16;
-    targetHeadPitch = 0.14 + Math.sin(animSec * 1.5) * 0.08;
-    targetRightArmX = -0.24 + Math.sin(animSec * 2.8) * 0.1;
-    targetLeftArmX = -0.28;
-    handle.tabletScreenMat.color.set('#34d399');
-    handle.tabletScreenMat.emissive.set('#10b981');
-  } else {
-    handle.tabletScreenMat.color.set('#38bdf8');
-    handle.tabletScreenMat.emissive.set('#22d3ee');
+  let targetGantryX = 14.0 + Math.sin(animSec * 0.24) * 14.0;
+  if (choreo.gantryMode === 'convoy-deflection-lock') {
+    targetGantryX = Math.max(-28, Math.min(28, trainCenterX));
+  } else if (choreo.gantryMode === 'tmd-damp-scan') {
+    targetGantryX = Math.sin(animSec * 0.55) * 6.0;
+  } else if (choreo.gantryMode === 'pier-clearance-audit') {
+    targetGantryX = -26.0 + Math.sin(animSec * 0.35) * 8.0;
   }
 
-  handle.engineerHeadGroup.rotation.y = dampValue(handle.engineerHeadGroup.rotation.y, targetHeadYaw, 5.5, dt);
-  handle.engineerHeadGroup.rotation.x = dampValue(handle.engineerHeadGroup.rotation.x, targetHeadPitch, 5.5, dt);
-  handle.engineerRightArm.rotation.x = dampValue(handle.engineerRightArm.rotation.x, targetRightArmX, 6.0, dt);
-  handle.engineerLeftArm.rotation.x = dampValue(handle.engineerLeftArm.rotation.x, targetLeftArmX, 6.0, dt);
-
-  // Compute exact Emerald Laser Measurement Target anchored flush on Bridge Pylon / Mid-Span
-  if (choreo.laserTarget === 'midspan-deck') {
-    const lockX = Math.max(-18, Math.min(18, trainCenterX * 0.45));
-    const lockU = Math.max(0, Math.min(1, (lockX + handle.halfSpan) / handle.worldSpan));
-    const midDisp = sampleDeck(lockU, animSec);
-    handle.scratchA.set(lockX, handle.deckY + 0.45 - midDisp.yDrop, 3.05);
-  } else if (choreo.laserTarget === 'north-pylon-gallery') {
-    handle.scratchA.set(-handle.halfSpan, 35.6, 2.8);
-  } else if (choreo.laserTarget === 'north-pylon-crown') {
-    handle.scratchA.set(-handle.halfSpan, 49.5 + Math.sin(animSec * 1.2) * 3.8, 1.9);
-  } else {
-    handle.scratchA.set(-handle.halfSpan, 26.8, 3.6);
+  // Smoothly park gantry clear of the open box-girder cutaway bay when cutaway is active
+  if (cutawayEnabled && Math.abs(targetGantryX - cutawayCenterX) < 12.5) {
+    targetGantryX = cutawayCenterX >= 0 ? cutawayCenterX - 13.5 : cutawayCenterX + 13.5;
   }
-  if (phaseChanged || dt === 0) {
-    handle.laserTargetWorld.copy(handle.scratchA);
-  } else {
-    dampVector3(handle.laserTargetWorld, handle.scratchA, 12.0, dt);
-  }
+  targetGantryX = Math.max(-38.5, Math.min(38.5, targetGantryX));
+  handle.gantryX = dt === 0 ? targetGantryX : dampValue(handle.gantryX, targetGantryX, 3.0, dt);
 
-  // Align Theodolite Head & Emerald Laser Beam between laserOriginWorld -> laserTargetWorld
-  handle.theodoliteHeadGroup.lookAt(handle.laserTargetWorld);
-  handle.scratchB.subVectors(handle.laserTargetWorld, handle.laserOriginWorld);
-  const beamLen = handle.scratchB.length();
-  if (beamLen > 0.1) {
-    handle.scratchC.copy(handle.laserOriginWorld).addScaledVector(handle.scratchB, 0.5);
-    handle.scratchB.multiplyScalar(1 / beamLen);
-    handle.scratchQuat.setFromUnitVectors(UP_AXIS, handle.scratchB);
+  const gantryU = Math.max(0, Math.min(1, (handle.gantryX + handle.halfSpan) / handle.worldSpan));
+  const gantryDisp = sampleDeck(gantryU, animSec);
+  const gantryY = handle.deckY - handle.deckDepth * 0.5 - 0.1 - gantryDisp.yDrop;
+  handle.underDeckGantryGroup.position.set(handle.gantryX, gantryY, 0);
+  handle.underDeckGantryGroup.rotation.set(gantryDisp.twistRad, 0, 0);
 
-    handle.laserCoreMesh.position.copy(handle.scratchC);
-    handle.laserCoreMesh.quaternion.copy(handle.scratchQuat);
-    handle.laserCoreMesh.scale.set(1, beamLen, 1);
-
-    handle.laserGlowMesh.position.copy(handle.scratchC);
-    handle.laserGlowMesh.quaternion.copy(handle.scratchQuat);
-    handle.laserGlowMesh.scale.set(1, beamLen, 1);
-  }
-  handle.laserCoreMat.opacity = 0.72 + choreo.laserBeamOpacity * 0.25;
-  handle.laserGlowMat.opacity = 0.22 + choreo.laserBeamOpacity * 0.22;
-
-  handle.laserReticleGroup.position.copy(handle.laserTargetWorld);
-  handle.laserReticleGroup.rotation.z = animSec * 2.2;
-  const retScale = 0.85 + 0.25 * Math.sin(animSec * 6.0);
-  handle.laserReticleGroup.scale.setScalar(retScale);
+  handle.gantryScanFanMat.opacity = 0.16 + choreo.gantryScanOpacity * 0.34;
+  handle.gantryScanBar.position.x = Math.sin(animSec * 3.8) * 1.15;
+  handle.gantryBeaconMat.emissiveIntensity = 1.4 + 2.2 * (0.5 + 0.5 * Math.sin(animSec * 7.5));
 
   // -------------------------------------------------------------------------
-  // 3. Autonomous Quad-Rotor Bridge Inspection Drone + Cyan LiDAR Scan Fan
+  // 5. Autonomous Wind/LiDAR Bridge-Inspection Drone Hovering Beside Pylon
   // -------------------------------------------------------------------------
   if (choreo.droneMode === 'pylon-lidar-scan') {
-    const ascendY = 30.0 + choreo.lidarScanSweep01 * 23.0;
-    const orbitAng = animSec * 0.75;
+    const ascendY = 30.0 + choreo.lidarScanSweep01 * 22.0;
+    const orbitAng = animSec * 0.72;
     handle.droneTargetPos.set(
-      -handle.halfSpan + 9.5 + Math.cos(orbitAng) * 3.8,
+      -handle.halfSpan + 10.2 + Math.cos(orbitAng) * 3.8,
       ascendY,
-      10.5 + Math.sin(orbitAng) * 4.2,
+      10.8 + Math.sin(orbitAng) * 4.2,
     );
     handle.droneLookTarget.set(-handle.halfSpan, ascendY - 0.8, 0.5);
   } else if (choreo.droneMode === 'convoy-escort') {
     const escortX = Math.max(-30, Math.min(26, trainCenterX + 5.0));
-    handle.droneTargetPos.set(escortX, handle.deckY + 10.5 + Math.sin(animSec * 1.8) * 1.4, 12.5);
+    handle.droneTargetPos.set(escortX, handle.deckY + 10.8 + Math.sin(animSec * 1.8) * 1.4, 12.5);
     handle.droneLookTarget.set(escortX - 3.0, handle.deckY + 1.0, 1.5);
   } else if (choreo.droneMode === 'wind-hold') {
     handle.droneTargetPos.set(
-      -26.0 + Math.sin(animSec * 3.2) * 1.1,
-      34.0 + Math.cos(animSec * 2.7) * 0.9,
-      13.5 + Math.sin(animSec * 2.1) * 0.8,
+      -31.0 + Math.sin(animSec * 3.2) * 1.1,
+      36.5 + Math.cos(animSec * 2.7) * 0.9,
+      12.8 + Math.sin(animSec * 2.1) * 0.8,
     );
     handle.droneLookTarget.set(-handle.halfSpan, 35.6, 0);
   } else {
-    // Graceful scenic figure-8 inspection patrol across upper-left span (clearly framed in default shot!)
+    // Hovering actively beside the North Pylon & parabolic cable crawler (hero framed in default + Tour Stop 1!)
     handle.droneTargetPos.set(
-      -19.0 + Math.sin(animSec * 0.42) * 14.0,
-      33.5 + Math.sin(animSec * 0.84) * 3.8,
-      13.0 + Math.cos(animSec * 0.42) * 5.0,
+      -31.5 + Math.sin(animSec * 0.55) * 4.8,
+      37.5 + Math.sin(animSec * 0.95) * 2.6,
+      11.8 + Math.cos(animSec * 0.55) * 3.2,
     );
-    handle.droneLookTarget.set(-22.0, 24.0, 0);
+    handle.droneLookTarget.set(-handle.halfSpan, 35.5, 0.5);
   }
 
   dampVector3(handle.dronePos, handle.droneTargetPos, 3.2, dt);
@@ -1699,7 +1923,6 @@ export function updateLivingBridgeActors(
   const strobeFlash = Math.sin(animSec * (choreo.droneMode === 'pylon-lidar-scan' ? 11.0 : 6.5)) > 0.35;
   handle.droneStrobeMat.color.set(strobeFlash ? '#ffffff' : '#38bdf8');
 
-  // Aim Gimbal + Translucent Cyan LiDAR Scan Fan toward inspection target
   handle.droneGimbalGroup.lookAt(handle.droneLookTarget);
   handle.lidarFanMesh.visible = choreo.lidarFanOpacity > 0.04;
   handle.lidarSweepBar.visible = handle.lidarFanMesh.visible;
@@ -1707,23 +1930,23 @@ export function updateLivingBridgeActors(
   handle.lidarSweepBar.position.y = (choreo.lidarScanSweep01 - 0.5) * 4.4;
 
   // -------------------------------------------------------------------------
-  // 4. Nordic Fjord Hydrographic Survey Vessel (open left-center channel)
+  // 6. Nordic Fjord Zero-Emission Electric Ferry Gliding Under the Main Span
   // -------------------------------------------------------------------------
-  const vesselLoop = (animSec * 1.35 * choreo.boatSpeedScale + 4.0) % 28.0;
-  const vesselX = -35.0 + vesselLoop * 0.58;
-  const vesselZ = 4.0 + vesselLoop * 0.42;
-  const swellAmp = phase === 'storm-gust' ? 0.24 : 0.09;
-  handle.surveyVesselGroup.position.set(vesselX, Math.sin(animSec * 2.1) * swellAmp, vesselZ);
-  handle.surveyVesselGroup.rotation.set(
-    Math.sin(animSec * 1.7) * (swellAmp * 0.35),
-    Math.atan2(0.58, 0.42),
-    Math.cos(animSec * 1.9) * (swellAmp * 0.45),
+  const ferryLoop = (animSec * 1.65 * choreo.boatSpeedScale + 21.0) % 52.0;
+  const ferryX = 12.5 + ferryLoop * 0.18;
+  const ferryZ = -18.0 + ferryLoop * 1.05;
+  const swellAmp = phase === 'storm-gust' ? 0.22 : 0.08;
+  handle.electricFerryGroup.position.set(ferryX, Math.sin(animSec * 1.9) * swellAmp, ferryZ);
+  handle.electricFerryGroup.rotation.set(
+    Math.sin(animSec * 1.5) * (swellAmp * 0.28),
+    Math.atan2(0.18, 1.05),
+    Math.cos(animSec * 1.7) * (swellAmp * 0.35),
   );
-  handle.surveyRadarBar.rotation.y = animSec * 3.8;
-  handle.surveyBeaconMat.emissiveIntensity = 1.6 + 1.4 * (0.5 + 0.5 * Math.sin(animSec * 5.2));
+  handle.ferryRadarBar.rotation.y = animSec * 3.6;
+  handle.ferryBeaconMat.emissiveIntensity = 1.6 + 1.4 * (0.5 + 0.5 * Math.sin(animSec * 5.0));
 
   // -------------------------------------------------------------------------
-  // 5. Storm Gust Crosswind Streamlines & TMD Active Stabilization Halo
+  // 7. Storm Gust Crosswind Streamlines & TMD Active Stabilization Halo
   // -------------------------------------------------------------------------
   const gustActive = choreo.windGustIntensity > 0.35;
   handle.gustStreakMat.opacity = gustActive ? choreo.windGustIntensity * 0.46 : 0;
@@ -1758,5 +1981,14 @@ export function updateLivingBridgeActors(
   handle.telemetryOut.droneWorldPos[0] = handle.dronePos.x;
   handle.telemetryOut.droneWorldPos[1] = handle.dronePos.y;
   handle.telemetryOut.droneWorldPos[2] = handle.dronePos.z;
+  handle.telemetryOut.cableBotWorldPos[0] = handle.cableBotPos.x;
+  handle.telemetryOut.cableBotWorldPos[1] = handle.cableBotPos.y;
+  handle.telemetryOut.cableBotWorldPos[2] = handle.cableBotPos.z;
+  handle.telemetryOut.gantryWorldPos[0] = handle.gantryX;
+  handle.telemetryOut.gantryWorldPos[1] = gantryY;
+  handle.telemetryOut.gantryWorldPos[2] = 0;
+  handle.telemetryOut.ferryWorldPos[0] = ferryX;
+  handle.telemetryOut.ferryWorldPos[1] = handle.electricFerryGroup.position.y;
+  handle.telemetryOut.ferryWorldPos[2] = ferryZ;
   return handle.telemetryOut;
 }

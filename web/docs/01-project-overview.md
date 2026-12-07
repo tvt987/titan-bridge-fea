@@ -52,11 +52,11 @@ Long-span Nordic fjord cable-stayed and suspension steel box-girder bridges (con
 
 Không gian vịnh Fjord của `Titan Bridge FEA` được đạo diễn theo thời gian thực bởi `bridgeActivityDirector.ts` và dựng hình bởi `livingBridgeActors.ts` + `nordicFjordAssets.ts`, giúp người xem quan sát cây cầu như một công trình đang vận hành thật:
 
-- **Đoàn tàu điện hàng hóa Bắc Âu (6 toa liên kết):** Đầu máy khí động có tia lửa cần tiếp điện pantograph, 4 toa container đa phương thức và toa đẩy đuôi cảm biến; đồng bộ theo độ võng và góc xoắn mặt cầu kèm vòng xung sóng tải trọng (`Load-Wave`) trượt ngay dưới gầm cầu.
-- **Đoàn 3 xe tải siêu trọng:** Đèn hiệu cảnh báo vàng nhấp nháy, tăng tốc và phóng đại nổi bật trong pha kiểm tải `Heavy Convoy`.
-- **Trạm quan trắc vách đá granite & Kỹ sư kết cấu 3D:** Nhân vật kỹ sư đội mũ bảo hộ vàng, áo phản quang, cầm máy tính bảng FEA phát sáng, vận hành máy kinh vĩ laser chân đế ba càng chiếu tia laser xanh lục khóa chính xác vào bia lăng kính trên tháp Bắc và giữa nhịp cầu.
-- **Drone kiểm tra cầu 4 cánh tự hành + Quạt quét LiDAR xanh lơ:** Thay đổi quỹ đạo linh hoạt theo kịch bản — tuần tra hình số 8, hộ tống đoàn tàu, giữ vị trí ngược gió bão, hoặc bay dọc tháp cầu quét LiDAR ở cao độ `Y = 30..53`.
-- **Tàu khảo sát thủy văn Fjord, tàu container Panamax & ca-nô tuần tra:** Di chuyển trên mặt nước Fresnel có rẽ sóng bọt trắng và radar quay liên tục.
+- **Robot leo cáp chính tự hành (Main-Cable Climbing Inspection Robot):** Cỗ máy kiểm định không phá hủy (NDT) màu hổ phách-thép kẹp trực tiếp lên cặp cáp treo parabol chính bằng 8 bánh lăn dẫn động, liên tục leo dọc cáp và phát vòng xung siêu âm phát hiện vết nứt xanh lơ dọc dây treo đứng.
+- **Xe gầm cầu kiểm tra chuyển vị (Under-Deck Traveling Structural-Maintenance Gantry):** Giàn bảo trì thép treo dọc dưới đáy dầm hộp khí động, bám theo độ võng và góc xoắn mặt cầu theo thời gian thực cùng màn tia laser quét chuyển vị đáy dầm.
+- **Đoàn xe tải siêu trọng & Tàu điện hàng hóa Bắc Âu (6 toa liên kết):** 3 xe tải chở cấu kiện siêu trọng có đèn hiệu cảnh báo vàng kết hợp tàu điện pantograph phát tia lửa, tạo sóng võng động (`Load-Wave`) trực tiếp trên mặt cầu và dây cáp.
+- **Phà điện không phát thải vịnh Fjord, tàu container Panamax & ca-nô tuần tra:** Phà điện hai thân Bắc Âu (Zero-Emission Electric Ferry) với cửa kính toàn cảnh, dải pin mái và vệt sóng rẽ đôi chữ V lướt êm ngay dưới nhịp chính.
+- **Drone kiểm tra gió/LiDAR 4 cánh tự hành:** Bay lơ lửng cạnh trụ tháp chữ A, linh hoạt chuyển quỹ đạo tuần tra, hộ tống đoàn xe nặng, giữ thăng bằng ngược gió bão hoặc nâng hạ quét quạt LiDAR xanh lơ.
 - **Dải gió bão cấp 12 & Vòng hào quang ổn định TMD:** Hiển thị 8 vệt gió quét ngang cầu cùng vòng xung xanh ngọc tại giữa nhịp khi bộ giảm chấn `Den Hartog TMD` đang triệt tiêu dao động xoắn.
 
 ---

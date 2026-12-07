@@ -48,9 +48,10 @@ describe('Project Documentation Dossier & Embedded Docs Reader Guards', () => {
     expect(overview).toContain('Living World');
 
     expect(userGuide).toContain('Fjord Span');
+    expect(userGuide).toContain('Cable Bot Patrol');
     expect(userGuide).toContain('Heavy Convoy');
     expect(userGuide).toContain('Storm Gust');
-    expect(userGuide).toContain('Drone Scan');
+    expect(userGuide).toContain('Drone LiDAR Scan');
     expect(userGuide).toContain('Box Cutaway');
 
     expect(techArch).toContain('19.0.0');

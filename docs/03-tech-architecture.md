@@ -93,7 +93,7 @@ Triển khai song song tại `web/src/engine/structuralFea.ts` và `TitanBridge.
 - **Environment IBL (`SkyDiurnalPMREM`):** Bản đồ môi trường thay đổi theo 4 mốc thời tiết (`daylight 10.5h`, `golden 17.25h`, `storm 14.4h`, `night 20.5h`).
 
 ### 0 Dynamic PointLights & InstancedMesh Batching
-- **Tuyệt đối `0` `THREE.PointLight`** trong toàn bộ `fjordBridge3dEngine.ts` và `livingBridgeActors.ts` (được khóa cứng bằng bài test tự động trong `bridgeActivityDirector.test.ts`). Toàn bộ ánh sáng sử dụng `2` `DirectionalLight` (mặt trời có shadow map + ánh sáng phản xạ mặt trăng), `1` `HemisphereLight`, kết hợp vật liệu tự phát sáng (`emissive`) cho đèn đường, bảng điều khiển, màn hình tablet kỹ sư và khoang mặt cắt dầm hộp.
+- **Tuyệt đối `0` `THREE.PointLight`** trong toàn bộ `fjordBridge3dEngine.ts` và `livingBridgeActors.ts` (được khóa cứng bằng bài test tự động trong `bridgeActivityDirector.test.ts`). Toàn bộ ánh sáng sử dụng `2` `DirectionalLight` (mặt trời có shadow map + ánh sáng phản xạ mặt trăng), `1` `HemisphereLight`, kết hợp vật liệu tự phát sáng (`emissive`) cho đèn đường, cụm đèn LED robot leo cáp, thanh quét laser xe gầm cầu, cửa kính phà điện và khoang mặt cắt dầm hộp.
 - **Gom lệnh vẽ bằng `THREE.InstancedMesh`:** 28 đốt dầm hộp, mặt đường, lan can, cột/tay/đầu đèn, 24 bó cáp văng + cổ neo + đoạn cụt đứt + khối hit raycast, cầu dẫn, sườn tăng cứng/cáp dự ứng lực/piston TMD trong khoang cắt, đoàn xe giao thông, rừng thông Bắc Âu và container trên tàu Panamax.
 
 ### Điều Tiết Hai Tầng GPU vs SwiftShader (`StudioStageRuntime`)

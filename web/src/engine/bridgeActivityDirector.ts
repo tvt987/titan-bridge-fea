@@ -11,9 +11,23 @@ export const LIGHTING_PRESET_HOURS: Readonly<Record<LightingPreset, number>> = {
 
 export type BridgeScenarioPhaseId = 'ambient' | 'heavy-convoy' | 'storm-gust' | 'drone-scan';
 
-export type EngineerActivityMode = 'calibrating' | 'tracking-convoy' | 'wind-bracing' | 'logging-lidar';
-export type DroneMissionMode = 'perimeter-patrol' | 'convoy-escort' | 'wind-hold' | 'pylon-lidar-scan';
-export type LaserTargetKind = 'north-pylon-mid' | 'midspan-deck' | 'north-pylon-gallery' | 'north-pylon-crown';
+export type CableBotMissionMode =
+  | 'cable-climb-ndt'
+  | 'midspan-load-track'
+  | 'storm-clamp-monitor'
+  | 'pylon-crown-sync';
+
+export type GantryScanMode =
+  | 'span-patrol'
+  | 'convoy-deflection-lock'
+  | 'tmd-damp-scan'
+  | 'pier-clearance-audit';
+
+export type DroneMissionMode =
+  | 'perimeter-patrol'
+  | 'convoy-escort'
+  | 'wind-hold'
+  | 'pylon-lidar-scan';
 
 export interface BridgeScenarioPhaseSpec {
   readonly id: BridgeScenarioPhaseId;
@@ -23,13 +37,15 @@ export interface BridgeScenarioPhaseSpec {
   readonly trainSpeedScale: number;
   readonly truckSpeedScale: number;
   readonly boatSpeedScale: number;
+  readonly cableBotSpeedScale: number;
   readonly loadWaveIntensity: number;
   readonly windGustIntensity: number;
   readonly tmdGlowIntensity: number;
   readonly lidarIntensity: number;
-  readonly laserIntensity: number;
-  readonly laserTarget: LaserTargetKind;
-  readonly engineerMode: EngineerActivityMode;
+  readonly ultrasonicPulseIntensity: number;
+  readonly gantryScanIntensity: number;
+  readonly cableBotMode: CableBotMissionMode;
+  readonly gantryMode: GantryScanMode;
   readonly droneMode: DroneMissionMode;
   readonly showWindRibbons: boolean;
   readonly requestPatch: Partial<BridgeAnalysisRequest>;
@@ -49,14 +65,16 @@ export interface BridgeChoreographyFrame {
   readonly trainSpeed: number;
   readonly truckSpeedScale: number;
   readonly boatSpeedScale: number;
+  readonly cableBotSpeedScale: number;
   readonly loadWaveIntensity: number;
   readonly windGustIntensity: number;
   readonly tmdPulseStrength: number;
   readonly lidarFanOpacity: number;
   readonly lidarScanSweep01: number;
-  readonly laserBeamOpacity: number;
-  readonly laserTarget: LaserTargetKind;
-  readonly engineerMode: EngineerActivityMode;
+  readonly ultrasonicPulseOpacity: number;
+  readonly gantryScanOpacity: number;
+  readonly cableBotMode: CableBotMissionMode;
+  readonly gantryMode: GantryScanMode;
   readonly droneMode: DroneMissionMode;
 }
 
@@ -76,13 +94,15 @@ export const BRIDGE_SCENARIO_PHASES: Readonly<Record<BridgeScenarioPhaseId, Brid
     trainSpeedScale: 0.9,
     truckSpeedScale: 1.0,
     boatSpeedScale: 1.0,
-    loadWaveIntensity: 0.28,
+    cableBotSpeedScale: 1.0,
+    loadWaveIntensity: 0.3,
     windGustIntensity: 0.12,
     tmdGlowIntensity: 0.35,
-    lidarIntensity: 0.18,
-    laserIntensity: 0.86,
-    laserTarget: 'north-pylon-mid',
-    engineerMode: 'calibrating',
+    lidarIntensity: 0.24,
+    ultrasonicPulseIntensity: 0.88,
+    gantryScanIntensity: 0.65,
+    cableBotMode: 'cable-climb-ndt',
+    gantryMode: 'span-patrol',
     droneMode: 'perimeter-patrol',
     showWindRibbons: false,
     requestPatch: {
@@ -103,15 +123,17 @@ export const BRIDGE_SCENARIO_PHASES: Readonly<Record<BridgeScenarioPhaseId, Brid
     accentHex: '#f59e0b',
     durationSec: 10.0,
     trainSpeedScale: 1.55,
-    truckSpeedScale: 1.35,
+    truckSpeedScale: 1.4,
     boatSpeedScale: 1.15,
+    cableBotSpeedScale: 0.72,
     loadWaveIntensity: 1.0,
     windGustIntensity: 0.22,
     tmdGlowIntensity: 0.72,
-    lidarIntensity: 0.36,
-    laserIntensity: 0.96,
-    laserTarget: 'midspan-deck',
-    engineerMode: 'tracking-convoy',
+    lidarIntensity: 0.4,
+    ultrasonicPulseIntensity: 0.96,
+    gantryScanIntensity: 1.0,
+    cableBotMode: 'midspan-load-track',
+    gantryMode: 'convoy-deflection-lock',
     droneMode: 'convoy-escort',
     showWindRibbons: false,
     requestPatch: {
@@ -134,13 +156,15 @@ export const BRIDGE_SCENARIO_PHASES: Readonly<Record<BridgeScenarioPhaseId, Brid
     trainSpeedScale: 0.52,
     truckSpeedScale: 0.58,
     boatSpeedScale: 0.72,
+    cableBotSpeedScale: 0.35,
     loadWaveIntensity: 0.45,
     windGustIntensity: 1.0,
     tmdGlowIntensity: 1.0,
-    lidarIntensity: 0.24,
-    laserIntensity: 0.92,
-    laserTarget: 'north-pylon-gallery',
-    engineerMode: 'wind-bracing',
+    lidarIntensity: 0.28,
+    ultrasonicPulseIntensity: 0.92,
+    gantryScanIntensity: 0.85,
+    cableBotMode: 'storm-clamp-monitor',
+    gantryMode: 'tmd-damp-scan',
     droneMode: 'wind-hold',
     showWindRibbons: true,
     requestPatch: {
@@ -162,14 +186,16 @@ export const BRIDGE_SCENARIO_PHASES: Readonly<Record<BridgeScenarioPhaseId, Brid
     durationSec: 10.0,
     trainSpeedScale: 0.78,
     truckSpeedScale: 0.85,
-    boatSpeedScale: 0.92,
+    boatSpeedScale: 0.95,
+    cableBotSpeedScale: 1.25,
     loadWaveIntensity: 0.32,
     windGustIntensity: 0.16,
     tmdGlowIntensity: 0.52,
     lidarIntensity: 1.0,
-    laserIntensity: 1.0,
-    laserTarget: 'north-pylon-crown',
-    engineerMode: 'logging-lidar',
+    ultrasonicPulseIntensity: 1.0,
+    gantryScanIntensity: 0.78,
+    cableBotMode: 'pylon-crown-sync',
+    gantryMode: 'pier-clearance-audit',
     droneMode: 'pylon-lidar-scan',
     showWindRibbons: false,
     requestPatch: {
@@ -270,7 +296,7 @@ export function advanceBridgeDirector(
 }
 
 /**
- * Evaluates instantaneous Living World actor choreography signals for the active phase.
+ * Evaluates instantaneous Living World robotic & dynamic-load choreography signals.
  * Pure & allocation-light; suitable for deterministic unit tests and 60/120Hz animation frames.
  */
 export function evaluateBridgeChoreography(
@@ -285,7 +311,8 @@ export function evaluateBridgeChoreography(
 
   const lidarPulse = 0.5 + 0.5 * Math.sin(safeAnim * 3.4);
   const lidarScanSweep01 = 0.5 + 0.5 * Math.sin(safeAnim * 1.35);
-  const laserFlicker = 0.9 + 0.1 * Math.sin(safeAnim * 14.0);
+  const ultrasonicWave = 0.72 + 0.28 * Math.sin(safeAnim * 7.2);
+  const gantryPulse = 0.78 + 0.22 * Math.sin(safeAnim * 5.0);
   const tmdWave = 0.55 + 0.45 * Math.sin(safeAnim * 4.2);
 
   return {
@@ -295,14 +322,16 @@ export function evaluateBridgeChoreography(
     trainSpeed: 7.4 * spec.trainSpeedScale,
     truckSpeedScale: spec.truckSpeedScale,
     boatSpeedScale: spec.boatSpeedScale,
+    cableBotSpeedScale: spec.cableBotSpeedScale,
     loadWaveIntensity: spec.loadWaveIntensity,
     windGustIntensity: spec.windGustIntensity,
     tmdPulseStrength: spec.tmdGlowIntensity * tmdWave,
-    lidarFanOpacity: spec.lidarIntensity * (0.32 + 0.48 * lidarPulse),
+    lidarFanOpacity: spec.lidarIntensity * (0.34 + 0.46 * lidarPulse),
     lidarScanSweep01,
-    laserBeamOpacity: spec.laserIntensity * laserFlicker,
-    laserTarget: spec.laserTarget,
-    engineerMode: spec.engineerMode,
+    ultrasonicPulseOpacity: spec.ultrasonicPulseIntensity * ultrasonicWave,
+    gantryScanOpacity: spec.gantryScanIntensity * gantryPulse,
+    cableBotMode: spec.cableBotMode,
+    gantryMode: spec.gantryMode,
     droneMode: spec.droneMode,
   };
 }

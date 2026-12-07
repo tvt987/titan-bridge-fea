@@ -1,7 +1,7 @@
 export type GuidedTourStopId =
-  | 'tower-cables'
-  | 'convoy-engineer'
-  | 'midspan-flutter'
+  | 'cable-crawler'
+  | 'heavy-convoy'
+  | 'ferry-drone'
   | 'fjord-panorama';
 
 export interface GuidedTourStopSpec {
@@ -40,36 +40,40 @@ export interface GuidedTourAdvanceResult {
 
 export const GUIDED_TOUR_STOPS: readonly GuidedTourStopSpec[] = [
   {
-    id: 'tower-cables',
+    // Stop 1: Hero 3/4 closeup of Articulated Main-Cable Climbing Inspection Robot + North Pylon + Hovering LiDAR Drone
+    id: 'cable-crawler',
     index: 0,
     durationSec: 5.6,
-    transitionSec: 1.8,
-    pos: [-20.0, 44.5, 35.0],
-    target: [-46.0, 35.5, 0.0],
-    driftPos: [-16.5, 46.2, 31.5],
-    driftTarget: [-44.5, 37.0, 0.0],
+    transitionSec: 1.25,
+    pos: [-13.5, 32.8, 28.5],
+    target: [-25.5, 28.2, 2.2],
+    driftPos: [-17.5, 34.4, 25.8],
+    driftTarget: [-28.8, 30.2, 2.0],
   },
   {
-    id: 'convoy-engineer',
+    // Stop 2: Heavy Freight Convoy flexing the main deck + Under-Deck Maintenance Gantry scanning soffit deflection
+    id: 'heavy-convoy',
     index: 1,
     durationSec: 5.6,
-    transitionSec: 1.8,
-    pos: [-56.0, 26.2, 105.0],
-    target: [-22.0, 19.5, 42.0],
-    driftPos: [-52.5, 26.8, 102.5],
-    driftTarget: [-16.0, 18.8, 34.0],
+    transitionSec: 1.75,
+    pos: [14.5, 20.5, 25.5],
+    target: [-2.5, 14.4, 0.5],
+    driftPos: [8.5, 21.8, 27.5],
+    driftTarget: [-6.0, 14.0, 0.5],
   },
   {
-    id: 'midspan-flutter',
+    // Stop 3: Nordic Fjord Electric Ferry gliding under the main span + Autonomous Wind/LiDAR Drone beside pylon
+    id: 'ferry-drone',
     index: 2,
     durationSec: 5.6,
-    transitionSec: 1.8,
-    pos: [12.5, 20.8, 24.5],
-    target: [0.0, 14.8, 0.0],
-    driftPos: [7.2, 22.0, 26.8],
-    driftTarget: [-2.0, 14.6, 0.0],
+    transitionSec: 1.75,
+    pos: [-18.0, 14.0, 48.0],
+    target: [4.0, 11.5, 8.0],
+    driftPos: [-12.0, 16.5, 45.0],
+    driftTarget: [6.0, 13.5, 6.0],
   },
   {
+    // Stop 4: Majestic Full Nordic Fjord Suspension Span Panorama
     id: 'fjord-panorama',
     index: 3,
     durationSec: 5.6,

@@ -71,11 +71,11 @@ describe('Wave 19A Zero-Lag Hardening & Bundle/Preload Hygiene', () => {
 });
 
 describe('Wave 19C 4-Stop Guided Cinematic Camera Tour Kinematics', () => {
-  it('defines 4 distinct Nordic Fjord architectural stops in deterministic order', () => {
+  it('defines 4 distinct Nordic Fjord non-human robotics & span stops in deterministic order', () => {
     expect(GUIDED_TOUR_STOPS.map((s) => s.id)).toEqual([
-      'tower-cables',
-      'convoy-engineer',
-      'midspan-flutter',
+      'cable-crawler',
+      'heavy-convoy',
+      'ferry-drone',
       'fjord-panorama',
     ]);
     for (let i = 0; i < GUIDED_TOUR_STOPS.length; i++) {
@@ -249,5 +249,7 @@ describe('Wave 19C Procedural Web Audio Nordic Fjord Bridge Foley & Graceful Fal
     expect(TRANSLATIONS.en.viewport.tourStopConvoy).not.toBe(TRANSLATIONS.vi.viewport.tourStopConvoy);
     expect(TRANSLATIONS.en.viewport.tourStopFlutter).not.toBe(TRANSLATIONS.vi.viewport.tourStopFlutter);
     expect(TRANSLATIONS.en.viewport.tourStopPanorama).not.toBe(TRANSLATIONS.vi.viewport.tourStopPanorama);
+    expect(TRANSLATIONS.en.viewport.tourStopConvoy.toLowerCase()).not.toContain('engineer');
+    expect(TRANSLATIONS.vi.viewport.tourStopConvoy.toLowerCase()).not.toContain('kỹ sư');
   });
 });

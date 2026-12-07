@@ -787,10 +787,10 @@ export class FjordBridge3DEngine {
     this.cargoShipGroup.position.set(-12, 0, 26);
     this.cargoShipGroup.rotation.y = 1.02;
     this.scene.add(this.cargoShipGroup);
-    this.patrolBoatGroup.position.set(22, 0, -20);
+    this.patrolBoatGroup.position.set(32, 0, -20);
     this.scene.add(this.patrolBoatGroup);
 
-    // 11b. Wave 18 Living World Actors (Freight Train, Heavy Convoy, 3D Engineer + Theodolite, Drone, Survey Vessel)
+    // 11b. Wave 21B Living World Non-Human Actors (Main-Cable Climbing Bot, Under-Deck Gantry, Heavy Convoy, Electric Ferry, LiDAR Drone)
     this.livingActors = buildLivingBridgeActors({
       scene: this.scene,
       halfSpan: HALF_SPAN,
@@ -1294,7 +1294,19 @@ export class FjordBridge3DEngine {
     if (active) {
       this.cameraAnimating = false;
       this.tourState = startGuidedTour(this.tourState, startStopIndex);
-      this.callbacks.onTourStopChange?.(this.tourState.stopIndex);
+      // Pre-stage camera briskly toward Stop 0 hero entry (same smooth glide trick as flyToCameraPreset!)
+      const stopSpec = this.tourState.stopIndex;
+      sampleGuidedTourCameraInto(
+        { ...this.tourState, stopElapsedSec: 1.26 },
+        this.tourPosScratch,
+        this.tourTargetScratch,
+      );
+      if (this.camera.position.distanceTo(this.tourPosScratch) > 35) {
+        this.camera.position.lerp(this.tourPosScratch, 0.78);
+        this.controls.target.lerp(this.tourTargetScratch, 0.78);
+        this.tourState = { ...this.tourState, stopElapsedSec: 0.92 };
+      }
+      this.callbacks.onTourStopChange?.(stopSpec);
     } else {
       this.tourState = stopGuidedTour(this.tourState);
     }
@@ -1716,8 +1728,8 @@ export class FjordBridge3DEngine {
         }
       }
       sampleGuidedTourCameraInto(this.tourState, this.tourPosScratch, this.tourTargetScratch);
-      dampVector3(this.camera.position, this.tourPosScratch, 4.6, dt);
-      dampVector3(this.controls.target, this.tourTargetScratch, 5.0, dt);
+      dampVector3(this.camera.position, this.tourPosScratch, 6.4, dt);
+      dampVector3(this.controls.target, this.tourTargetScratch, 6.8, dt);
     } else if (this.cameraAnimating) {
       dampVector3(this.camera.position, this.camTargetPos, 5.2, dt);
       dampVector3(this.controls.target, this.camTargetLook, 5.6, dt);
@@ -1819,7 +1831,7 @@ export class FjordBridge3DEngine {
       dt,
     );
 
-    // 3. Wave 18 Living World Choreography (Train, Heavy Convoy, Engineer + Theodolite, Drone, Survey Vessel)
+    // 3. Wave 21B Living World Robotics & Dynamic Load Choreography (Cable-Climbing Bot, Under-Deck Gantry, Convoy, Electric Ferry, LiDAR Drone)
     if (!this.state.motionPaused) {
       this.scenarioPhaseElapsedSec += dt;
     }
@@ -1905,13 +1917,13 @@ export class FjordBridge3DEngine {
     }
 
     const patrolZ = -34 + ((animSec * 2.2) % 86);
-    this.patrolBoatGroup.position.set(22, Math.sin(animSec * 2.2) * 0.08, patrolZ);
+    this.patrolBoatGroup.position.set(32, Math.sin(animSec * 2.2) * 0.08, patrolZ);
 
     const atm = evaluateDiurnalAtmosphere(this.state.timeOfDayHours, 'vernal');
     this.waterMat.uniforms.uWaveSpeed.value = 0.72 + (this.state.request.windSpeedMs / 55.0) * 1.15;
     updateWaterUniforms(this.waterMat, atm, animSec, [
       [shipX, shipZ, shipWakeAngle, 1.05],
-      [22, patrolZ, Math.PI * 0.5, 0.42],
+      [32, patrolZ, Math.PI * 0.5, 0.42],
     ]);
     if (this.state.lightingPreset === 'daylight') {
       this.applyNordicDaylightWaterAndSky(animSec);

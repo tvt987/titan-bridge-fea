@@ -131,6 +131,8 @@ export {
 export {
   buildLivingBridgeActors,
   updateLivingBridgeActors,
+  evalMainParabolicCablePoint,
+  evalMainParabolicCableTangent,
   type DeckDisplacementSample,
   type SampleDeckFn,
   type LivingBridgeActorsConfig,

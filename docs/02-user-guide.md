@@ -27,13 +27,13 @@ Giao diện được tổ chức theo mô hình **Archetype A2 Persistent CAE Wo
 ### 5 Góc máy dựng sẵn / Camera Presets
 | Nút / Preset | Mục đích quan sát / Inspection Focus |
 | :--- | :--- |
-| **`Fjord Span` (`Toàn Nhịp`)** | Toàn cảnh nhịp chính, hai tháp chữ A, đoàn tàu hàng, tàu khảo sát và kỹ sư trắc đạc trên vách đá. |
-| **`Pylon Crown` (`Đỉnh Tháp`)** | Cận cảnh đỉnh tháp Bắc, yên cáp neo dây văng và hoạt động bay quét LiDAR của drone. |
-| **`Roadway` (`Mặt Đường`)** | Góc nhìn dọc 4 làn xe mặt cầu, quan sát độ võng, xoắn khí động và đoàn tàu tải nặng. |
+| **`Fjord Span` (`Toàn Nhịp`)** | Toàn cảnh nhịp chính, hai tháp chữ A, cáp treo parabol với robot leo cáp, xe gầm cầu, đoàn xe tải nặng và phà điện vịnh Fjord. |
+| **`Pylon Crown` (`Đỉnh Tháp`)** | Cận cảnh đỉnh tháp Bắc, yên cáp treo chính, robot leo cáp NDT và hoạt động bay quét LiDAR của drone. |
+| **`Roadway` (`Mặt Đường`)** | Góc nhìn dọc 4 làn xe mặt cầu, quan sát độ võng, xoắn khí động và đoàn xe tải siêu trọng / tàu hàng. |
 | **`Box Cutaway` (`Cắt Dầm Hộp`)** | Tự động bật mặt cắt dầm hộp 3D và đưa camera vào sát khoang dầm để soi sườn tăng cứng, cáp dự ứng lực, con lắc `TMD` và lớp sợi `CFRP`. |
-| **`Ship Channel` (`Luồng Tàu`)** | Góc nhìn thấp từ luồng hàng hải vịnh Fjord hướng lên gầm dầm hộp và tàu container Panamax. |
+| **`Ship Channel` (`Luồng Tàu`)** | Góc nhìn thấp từ luồng hàng hải vịnh Fjord hướng lên gầm dầm hộp, xe gầm cầu, phà điện vịnh Fjord và tàu container Panamax. |
 
-Ngoài ra, bấm **`Reset`** (hoặc phím `R`) để đưa camera về `Fjord Span`, và bấm **`Pause / Resume`** (hoặc phím `Space`) để tạm dừng / chạy tiếp toàn bộ chuyển động 3D.
+Ngoài ra, bấm **`Reset`** (hoặc phím `R`) để đưa camera về `Fjord Span`, bấm **`Tour`** để kích hoạt hành trình camera 4 điểm tự động (**Cable-Climbing Inspection Bot -> Heavy Freight Convoy & Under-Deck Gantry -> Fjord Ferry & LiDAR Drone -> Full Suspension Span Panorama**), và bấm **`Pause / Resume`** (hoặc phím `Space`) để tạm dừng / chạy tiếp toàn bộ chuyển động 3D.
 
 ---
 
@@ -43,10 +43,10 @@ Thanh **Live Scenario / Kịch Bản Sống** ở cạnh dưới khung hình 3D 
 
 | Pha / Phase | Thông số tải áp dụng / Applied Load State | Diễn hoạt 3D đồng bộ / Synchronized 3D Choreography |
 | :--- | :--- | :--- |
-| **1. `Ambient Flow` (`Giao Thông Thường`)** | Gió `14 m/s`, `14` xe tải `40 t`, `TMD` bật, không sự cố. | Tàu điện chạy tốc độ `0.9x`, tàu khảo sát tuần tra luồng nước, kỹ sư hiệu chuẩn tia laser vào thân tháp Bắc (`north-pylon-mid`), drone bay hình số 8 giám sát chu vi. |
-| **2. `Heavy Convoy` (`Đoàn Tàu Tải Nặng`)** | Gió `22 m/s`, `32` xe tải `62 t`, tải điểm `120 t` tại giữa nhịp (`x/L = 0.5`). | Đoàn tàu điện tăng tốc `1.55x` kết hợp 3 xe tải siêu trọng nổi bật; vòng xung `Load-Wave` màu hổ phách-đỏ trượt dưới gầm dầm; tia laser khóa vào giữa nhịp (`midspan-deck`); drone bay hộ tống đoàn tàu. |
-| **3. `Storm Gust` (`Thử Gió Bão Cấp 12`)** | Gió bão `58 m/s`, `10` xe tải, bật đồng thời `TMD + CFRP` và dải dòng xoáy `CFD`. | 8 vệt gió bão quét mạnh ngang mặt cầu, mặt nước nổi sóng lớn; vòng hào quang xanh ngọc `TMD` sáng nhịp tại giữa nhịp; kỹ sư đứng giữ thăng bằng hướng laser vào hành lang tháp (`north-pylon-gallery`); drone nghiêng thân chống gió. |
-| **4. `Drone Scan` (`Drone Quét Trụ Cầu`)** | Gió `16 m/s`, `14` xe tải, bật `TMD + CFRP`. | Drone tự hành bay nâng hạ dọc tháp Bắc (`Y = 30..53`) mở rộng quạt quét `LiDAR` xanh lơ; kỹ sư ghi nhận `FoS` trên máy tính bảng khi tia laser rà dọc đỉnh tháp (`north-pylon-crown`). |
+| **1. `Cable Bot Patrol` (`Robot Leo Cáp`)** | Gió `14 m/s`, `14` xe tải `40 t`, `TMD` bật, không sự cố. | Robot leo cáp chính di chuyển dọc cáp parabol phát xung siêu âm NDT xanh lơ dọc dây treo đứng; xe gầm cầu tuần tra đáy dầm; phà điện vịnh Fjord lướt qua dưới nhịp chính; drone lơ lửng cạnh tháp Bắc. |
+| **2. `Heavy Convoy` (`Đoàn Tải Nặng`)** | Gió `22 m/s`, `32` xe tải `62 t`, tải điểm `120 t` tại giữa nhịp (`x/L = 0.5`). | Đoàn 3 xe tải siêu trọng & tàu điện tăng tốc `1.55x` tạo sóng võng dầm; xe gầm cầu khóa thẳng dưới đoàn tải đo chuyển vị laser; robot leo cáp dịch về vùng võng giữa nhịp; drone bay hộ tống đoàn tải. |
+| **3. `Storm Gust` (`Gió Bão Cấp 12`)** | Gió bão `58 m/s`, `10` xe tải, bật đồng thời `TMD + CFRP` và dải dòng xoáy `CFD`. | 8 vệt gió bão quét mạnh ngang mặt cầu, mặt nước nổi sóng lớn; vòng hào quang xanh ngọc `TMD` sáng nhịp tại giữa nhịp; robot leo cáp khóa kẹp giám sát rung cáp; xe gầm cầu quét biên độ giảm chấn; drone nghiêng thân chống gió. |
+| **4. `Drone LiDAR Scan` (`Drone Quét LiDAR`)** | Gió `16 m/s`, `14` xe tải, bật `TMD + CFRP`. | Drone tự hành nâng hạ dọc tháp Bắc (`Y = 30..52`) mở rộng quạt quét `LiDAR` xanh lơ đồng bộ với robot leo cáp kiểm tra vùng yên cáp đỉnh tháp và phà điện di chuyển qua luồng chính. |
 
 ---
 
